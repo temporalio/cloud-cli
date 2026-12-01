@@ -159,6 +159,18 @@ func (v *CustomRoleOptions) BuildFlags(f *pflag.FlagSet) {
 	f.StringArrayVar(&v.CustomRole, "custom-role", nil, "Custom role ID to assign. Repeat to assign multiple. When provided, replaces the existing custom role list.")
 }
 
+type CallerRateLimitCallerOptions struct {
+	CallerNamespaceDefault bool
+	CallerNamespace        string
+	FlagSet                *pflag.FlagSet
+}
+
+func (v *CallerRateLimitCallerOptions) BuildFlags(f *pflag.FlagSet) {
+	v.FlagSet = f
+	f.BoolVar(&v.CallerNamespaceDefault, "caller-namespace-default", false, "Target the default rule, which applies to caller namespaces without a specific rule.")
+	f.StringVar(&v.CallerNamespace, "caller-namespace", "", "The fully qualified caller namespace name in the format 'namespace.account' (e.g., 'caller-ns.my-account').")
+}
+
 type ExportSinkOptions struct {
 	SinkName string
 	FlagSet  *pflag.FlagSet
@@ -168,6 +180,16 @@ func (v *ExportSinkOptions) BuildFlags(f *pflag.FlagSet) {
 	v.FlagSet = f
 	f.StringVar(&v.SinkName, "sink-name", "", "The name of the export sink. Required.")
 	_ = cobra.MarkFlagRequired(f, "sink-name")
+}
+
+type ExportFilterOptions struct {
+	DisableStandaloneActivityExport bool
+	FlagSet                         *pflag.FlagSet
+}
+
+func (v *ExportFilterOptions) BuildFlags(f *pflag.FlagSet) {
+	v.FlagSet = f
+	f.BoolVar(&v.DisableStandaloneActivityExport, "disable-standalone-activity-export", false, "Disable export of standalone activity events. Workflow history export is unaffected. On update, omitting this flag keeps the current setting. Use --disable-standalone-activity-export=false to re-enable standalone activity export.")
 }
 
 type ExportS3Options struct {
@@ -1883,6 +1905,7 @@ func NewCloudNamespaceCommand(cctx *CommandContext, parent *CloudCommand) *Cloud
 	s.Command.Args = cobra.NoArgs
 	s.Command.AddCommand(&NewCloudNamespaceApiKeyCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceApplyCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNamespaceCallerRateLimitCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceCapacityCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceCodecCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceConnectivityCommand(cctx, &s).Command)
@@ -1890,6 +1913,7 @@ func NewCloudNamespaceCommand(cctx *CommandContext, parent *CloudCommand) *Cloud
 	s.Command.AddCommand(&NewCloudNamespaceDeleteCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceDescriptionCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceEditCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNamespaceEncryptionValidationCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceExportCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceFairnessCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNamespaceGetCommand(cctx, &s).Command)
@@ -2054,6 +2078,206 @@ func NewCloudNamespaceApplyCommand(cctx *CommandContext, parent *CloudNamespaceC
 	s.Command.Flags().StringVarP(&s.ResourceVersion, "resource-version", "v", "", "Resource version for optimistic concurrency control. If not provided, the current version is fetched automatically.")
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.DiffOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudNamespaceCallerRateLimitCommand struct {
+	Parent  *CloudNamespaceCommand
+	Command cobra.Command
+}
+
+func NewCloudNamespaceCallerRateLimitCommand(cctx *CommandContext, parent *CloudNamespaceCommand) *CloudNamespaceCallerRateLimitCommand {
+	var s CloudNamespaceCallerRateLimitCommand
+	s.Parent = parent
+	s.Command.Use = "caller-rate-limit"
+	s.Command.Short = "Manage namespace caller rate limits"
+	s.Command.Long = "Commands for managing caller rate limits on Temporal Cloud namespaces.\n\nA caller rate limit caps the requests per second that callers, such as\nother namespaces, can send to a target namespace. A namespace can have a\ndefault rule for caller namespaces and rules for specific caller namespaces."
+	s.Command.Args = cobra.NoArgs
+	s.Command.AddCommand(&NewCloudNamespaceCallerRateLimitApplyCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNamespaceCallerRateLimitDeleteCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNamespaceCallerRateLimitGetCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNamespaceCallerRateLimitListCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNamespaceCallerRateLimitSetCommand(cctx, &s).Command)
+	return &s
+}
+
+type CloudNamespaceCallerRateLimitApplyCommand struct {
+	Parent  *CloudNamespaceCallerRateLimitCommand
+	Command cobra.Command
+	ClientOptions
+	NamespaceOptions
+	DiffOptions
+	AsyncOperationOptions
+	ResourceVersionOptions
+	Spec string
+}
+
+func NewCloudNamespaceCallerRateLimitApplyCommand(cctx *CommandContext, parent *CloudNamespaceCallerRateLimitCommand) *CloudNamespaceCallerRateLimitApplyCommand {
+	var s CloudNamespaceCallerRateLimitApplyCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "apply [flags]"
+	s.Command.Short = "Create or update namespace caller rate limits from a specification"
+	if hasHighlighting {
+		s.Command.Long = "Apply a list of caller rate limit rules to a Temporal Cloud namespace.\nEach rule in the specification is created if it doesn't exist, or updated\nif it differs from the existing rule. Rules that already match and are\nactive are skipped. Shows a diff of the changed rules and asks for\nconfirmation before applying.\n\nApply is additive: existing rules that are not in the specification are left\nuntouched. Use 'temporal cloud namespace caller-rate-limit delete' to remove\na rule.\n\nThe specification is a JSON array of caller rate limit specs. It can be\nprovided as inline JSON or loaded from a file by prefixing the path with '@'.\nAn rps of 0 blocks all traffic from the matched callers.\n\nExample file (limits.json) with the default rule for caller namespaces and\na rule for a specific caller namespace:\n\n\x1b[1m[\n  {\"namespaceDefault\": {\"rps\": 100}},\n  {\"namespaceLimit\": {\"namespaceId\": \"caller-ns.my-account\", \"rps\": 50}}\n]\x1b[0m\n\nExample:\n\n\x1b[1mtemporal cloud namespace caller-rate-limit apply --namespace my-namespace.my-account \\\n    --spec @limits.json\x1b[0m\n\nChanged rules are applied one at a time. Apply stops at the first failure\nand reports which rules were already applied. Rerunning skips rules that\nwere already applied and retries rules whose last update failed. A rule\nthat matches but is not active, including one whose operation is still in\nprogress, is updated again, so wait for in-progress operations (for example\nafter --async) to finish before rerunning.\n\n--async-operation-id and --resource-version can only be used when apply\nchanges a single rule.\n\nWith --async, operations are submitted without waiting; fail-fast then only\ncovers submission errors, so check each printed operation. With -o json, each\noperation prints its own JSON document."
+	} else {
+		s.Command.Long = "Apply a list of caller rate limit rules to a Temporal Cloud namespace.\nEach rule in the specification is created if it doesn't exist, or updated\nif it differs from the existing rule. Rules that already match and are\nactive are skipped. Shows a diff of the changed rules and asks for\nconfirmation before applying.\n\nApply is additive: existing rules that are not in the specification are left\nuntouched. Use 'temporal cloud namespace caller-rate-limit delete' to remove\na rule.\n\nThe specification is a JSON array of caller rate limit specs. It can be\nprovided as inline JSON or loaded from a file by prefixing the path with '@'.\nAn rps of 0 blocks all traffic from the matched callers.\n\nExample file (limits.json) with the default rule for caller namespaces and\na rule for a specific caller namespace:\n\n```\n[\n  {\"namespaceDefault\": {\"rps\": 100}},\n  {\"namespaceLimit\": {\"namespaceId\": \"caller-ns.my-account\", \"rps\": 50}}\n]\n```\n\nExample:\n\n```\ntemporal cloud namespace caller-rate-limit apply --namespace my-namespace.my-account \\\n    --spec @limits.json\n```\n\nChanged rules are applied one at a time. Apply stops at the first failure\nand reports which rules were already applied. Rerunning skips rules that\nwere already applied and retries rules whose last update failed. A rule\nthat matches but is not active, including one whose operation is still in\nprogress, is updated again, so wait for in-progress operations (for example\nafter --async) to finish before rerunning.\n\n--async-operation-id and --resource-version can only be used when apply\nchanges a single rule.\n\nWith --async, operations are submitted without waiting; fail-fast then only\ncovers submission errors, so check each printed operation. With -o json, each\noperation prints its own JSON document."
+	}
+	s.Command.Args = cobra.NoArgs
+	s.Command.Flags().StringVar(&s.Spec, "spec", "", "Caller rate limit specifications as a JSON array. Provide inline JSON directly, or use '@path/to/file.json' to load from a file. Required.")
+	_ = cobra.MarkFlagRequired(s.Command.Flags(), "spec")
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.NamespaceOptions.BuildFlags(s.Command.Flags())
+	s.DiffOptions.BuildFlags(s.Command.Flags())
+	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
+	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudNamespaceCallerRateLimitDeleteCommand struct {
+	Parent  *CloudNamespaceCallerRateLimitCommand
+	Command cobra.Command
+	ClientOptions
+	NamespaceOptions
+	CallerRateLimitCallerOptions
+	AsyncOperationOptions
+	ResourceVersionOptions
+}
+
+func NewCloudNamespaceCallerRateLimitDeleteCommand(cctx *CommandContext, parent *CloudNamespaceCallerRateLimitCommand) *CloudNamespaceCallerRateLimitDeleteCommand {
+	var s CloudNamespaceCallerRateLimitDeleteCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "delete [flags]"
+	s.Command.Short = "Delete a namespace caller rate limit"
+	if hasHighlighting {
+		s.Command.Long = "Delete a caller rate limit rule on a Temporal Cloud namespace: either the\ndefault rule for caller namespaces or the rule for a specific caller namespace.\n\nExactly one of --caller-namespace-default or --caller-namespace is required.\n\nExample (default rule for caller namespaces):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit delete --namespace my-namespace.my-account \\\n    --caller-namespace-default\x1b[0m\n\nExample (rule for a specific caller namespace):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit delete --namespace my-namespace.my-account \\\n    --caller-namespace caller-ns.my-account\x1b[0m"
+	} else {
+		s.Command.Long = "Delete a caller rate limit rule on a Temporal Cloud namespace: either the\ndefault rule for caller namespaces or the rule for a specific caller namespace.\n\nExactly one of --caller-namespace-default or --caller-namespace is required.\n\nExample (default rule for caller namespaces):\n\n```\ntemporal cloud namespace caller-rate-limit delete --namespace my-namespace.my-account \\\n    --caller-namespace-default\n```\n\nExample (rule for a specific caller namespace):\n\n```\ntemporal cloud namespace caller-rate-limit delete --namespace my-namespace.my-account \\\n    --caller-namespace caller-ns.my-account\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.NamespaceOptions.BuildFlags(s.Command.Flags())
+	s.CallerRateLimitCallerOptions.BuildFlags(s.Command.Flags())
+	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
+	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudNamespaceCallerRateLimitGetCommand struct {
+	Parent  *CloudNamespaceCallerRateLimitCommand
+	Command cobra.Command
+	ClientOptions
+	NamespaceOptions
+	CallerRateLimitCallerOptions
+}
+
+func NewCloudNamespaceCallerRateLimitGetCommand(cctx *CommandContext, parent *CloudNamespaceCallerRateLimitCommand) *CloudNamespaceCallerRateLimitGetCommand {
+	var s CloudNamespaceCallerRateLimitGetCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "get [flags]"
+	s.Command.Short = "Get a namespace caller rate limit"
+	if hasHighlighting {
+		s.Command.Long = "Retrieve a caller rate limit rule on a Temporal Cloud namespace: either the\ndefault rule for caller namespaces or the rule for a specific caller namespace.\n\nExactly one of --caller-namespace-default or --caller-namespace is required.\n\nExample (default rule for caller namespaces):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit get --namespace my-namespace.my-account \\\n    --caller-namespace-default\x1b[0m\n\nExample (rule for a specific caller namespace):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit get --namespace my-namespace.my-account \\\n    --caller-namespace caller-ns.my-account\x1b[0m"
+	} else {
+		s.Command.Long = "Retrieve a caller rate limit rule on a Temporal Cloud namespace: either the\ndefault rule for caller namespaces or the rule for a specific caller namespace.\n\nExactly one of --caller-namespace-default or --caller-namespace is required.\n\nExample (default rule for caller namespaces):\n\n```\ntemporal cloud namespace caller-rate-limit get --namespace my-namespace.my-account \\\n    --caller-namespace-default\n```\n\nExample (rule for a specific caller namespace):\n\n```\ntemporal cloud namespace caller-rate-limit get --namespace my-namespace.my-account \\\n    --caller-namespace caller-ns.my-account\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.NamespaceOptions.BuildFlags(s.Command.Flags())
+	s.CallerRateLimitCallerOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudNamespaceCallerRateLimitListCommand struct {
+	Parent  *CloudNamespaceCallerRateLimitCommand
+	Command cobra.Command
+	ClientOptions
+	NamespaceOptions
+	CallerRateLimitCallerOptions
+	Type      cliext.FlagStringEnum
+	PageSize  int
+	PageToken string
+}
+
+func NewCloudNamespaceCallerRateLimitListCommand(cctx *CommandContext, parent *CloudNamespaceCallerRateLimitCommand) *CloudNamespaceCallerRateLimitListCommand {
+	var s CloudNamespaceCallerRateLimitListCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "list [flags]"
+	s.Command.Short = "List namespace caller rate limits"
+	if hasHighlighting {
+		s.Command.Long = "List the caller rate limit rules on a Temporal Cloud namespace. With no\nfilter flags, all rules are listed (paginated). Use --type,\n--caller-namespace-default, or --caller-namespace to filter the results.\n\nExample (all rules):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit list --namespace my-namespace.my-account\x1b[0m\n\nExample (default rule for caller namespaces):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit list --namespace my-namespace.my-account \\\n    --caller-namespace-default\x1b[0m\n\nExample (rule for a specific caller namespace):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit list --namespace my-namespace.my-account \\\n    --caller-namespace caller-ns.my-account\x1b[0m\n\nExample (default rule and a specific caller's rule, for comparison):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit list --namespace my-namespace.my-account \\\n    --caller-namespace-default --caller-namespace caller-ns.my-account\x1b[0m"
+	} else {
+		s.Command.Long = "List the caller rate limit rules on a Temporal Cloud namespace. With no\nfilter flags, all rules are listed (paginated). Use --type,\n--caller-namespace-default, or --caller-namespace to filter the results.\n\nExample (all rules):\n\n```\ntemporal cloud namespace caller-rate-limit list --namespace my-namespace.my-account\n```\n\nExample (default rule for caller namespaces):\n\n```\ntemporal cloud namespace caller-rate-limit list --namespace my-namespace.my-account \\\n    --caller-namespace-default\n```\n\nExample (rule for a specific caller namespace):\n\n```\ntemporal cloud namespace caller-rate-limit list --namespace my-namespace.my-account \\\n    --caller-namespace caller-ns.my-account\n```\n\nExample (default rule and a specific caller's rule, for comparison):\n\n```\ntemporal cloud namespace caller-rate-limit list --namespace my-namespace.my-account \\\n    --caller-namespace-default --caller-namespace caller-ns.my-account\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.Type = cliext.NewFlagStringEnum([]string{"namespace"}, "")
+	s.Command.Flags().Var(&s.Type, "type", "Only list rules for this caller type. More caller types may be added in the future. Defaults to 'namespace' when --caller-namespace-default or --caller-namespace is set. Accepted values: namespace.")
+	s.Command.Flags().IntVar(&s.PageSize, "page-size", 0, "Number of caller rate limits to return per page. Use for paginated results.")
+	s.Command.Flags().StringVar(&s.PageToken, "page-token", "", "Token for retrieving the next page of results in a paginated list.")
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.NamespaceOptions.BuildFlags(s.Command.Flags())
+	s.CallerRateLimitCallerOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudNamespaceCallerRateLimitSetCommand struct {
+	Parent  *CloudNamespaceCallerRateLimitCommand
+	Command cobra.Command
+	ClientOptions
+	NamespaceOptions
+	CallerRateLimitCallerOptions
+	AsyncOperationOptions
+	ResourceVersionOptions
+	Rps float32
+}
+
+func NewCloudNamespaceCallerRateLimitSetCommand(cctx *CommandContext, parent *CloudNamespaceCallerRateLimitCommand) *CloudNamespaceCallerRateLimitSetCommand {
+	var s CloudNamespaceCallerRateLimitSetCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "set [flags]"
+	s.Command.Short = "Set a namespace caller rate limit"
+	if hasHighlighting {
+		s.Command.Long = "Set a caller rate limit rule on a Temporal Cloud namespace: either the\ndefault rule for caller namespaces or the rule for a specific caller namespace.\nCreates the rule if it doesn't exist, otherwise updates it. Shows a diff\nand asks for confirmation before applying.\n\nExactly one of --caller-namespace-default or --caller-namespace is required.\n\nExample (default rule for caller namespaces):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit set --namespace my-namespace.my-account \\\n    --caller-namespace-default --rps 100\x1b[0m\n\nExample (rule for a specific caller namespace):\n\n\x1b[1mtemporal cloud namespace caller-rate-limit set --namespace my-namespace.my-account \\\n    --caller-namespace caller-ns.my-account --rps 50\x1b[0m"
+	} else {
+		s.Command.Long = "Set a caller rate limit rule on a Temporal Cloud namespace: either the\ndefault rule for caller namespaces or the rule for a specific caller namespace.\nCreates the rule if it doesn't exist, otherwise updates it. Shows a diff\nand asks for confirmation before applying.\n\nExactly one of --caller-namespace-default or --caller-namespace is required.\n\nExample (default rule for caller namespaces):\n\n```\ntemporal cloud namespace caller-rate-limit set --namespace my-namespace.my-account \\\n    --caller-namespace-default --rps 100\n```\n\nExample (rule for a specific caller namespace):\n\n```\ntemporal cloud namespace caller-rate-limit set --namespace my-namespace.my-account \\\n    --caller-namespace caller-ns.my-account --rps 50\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.Command.Flags().Float32Var(&s.Rps, "rps", 0, "The maximum requests per second allowed from the matched callers. 0 blocks all traffic from the matched callers. Required.")
+	_ = cobra.MarkFlagRequired(s.Command.Flags(), "rps")
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.NamespaceOptions.BuildFlags(s.Command.Flags())
+	s.CallerRateLimitCallerOptions.BuildFlags(s.Command.Flags())
+	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
+	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
 		if err := s.run(cctx, args); err != nil {
 			cctx.Options.Fail(err)
@@ -2398,17 +2622,22 @@ type CloudNamespaceCreateCommand struct {
 	CodecServerOptions
 	CaCertificateOptions
 	CertificateFilterOptions
-	Name                    string
-	Region                  []string
-	RetentionDays           int
-	ApiKeyAuthEnabled       bool
-	MtlsAuthEnabled         bool
-	EnableDeleteProtection  bool
-	EnableTaskQueueFairness bool
-	SearchAttribute         []string
-	ConnectionRuleId        []string
-	ProjectId               string
-	Description             string
+	Name                               string
+	Region                             []string
+	RetentionDays                      int
+	ApiKeyAuthEnabled                  bool
+	MtlsAuthEnabled                    bool
+	EnableDeleteProtection             bool
+	EnableTaskQueueFairness            bool
+	SearchAttribute                    []string
+	ConnectionRuleId                   []string
+	ProjectId                          string
+	Description                        string
+	EncryptionValidationMode           string
+	EncryptionValidationMetadataKey    string
+	EncryptionValidationMetadataValue  []string
+	EncryptionValidationInspectHeader  bool
+	EncryptionValidationInspectFailure bool
 }
 
 func NewCloudNamespaceCreateCommand(cctx *CommandContext, parent *CloudNamespaceCommand) *CloudNamespaceCreateCommand {
@@ -2436,6 +2665,11 @@ func NewCloudNamespaceCreateCommand(cctx *CommandContext, parent *CloudNamespace
 	s.Command.Flags().StringArrayVar(&s.ConnectionRuleId, "connection-rule-id", nil, "Private connectivity rule ID. Repeat to specify multiple.")
 	s.Command.Flags().StringVar(&s.ProjectId, "project-id", "", "The ID of the project to create the namespace in. If omitted, the namespace is created in the account's default project.")
 	s.Command.Flags().StringVar(&s.Description, "description", "", "The description is a human-readable description of the namespace. Must be at most 255 printable ASCII characters plus whitespace. Optional, default is empty.")
+	s.Command.Flags().StringVar(&s.EncryptionValidationMode, "encryption-validation-mode", "", "[Experimental] Payload encryption validation mode. Valid values: disabled, warn, deny. When any encryption-validation flag is set, this field is required.")
+	s.Command.Flags().StringVar(&s.EncryptionValidationMetadataKey, "encryption-validation-metadata-key", "", "[Experimental] Payload metadata key used to identify encrypted payloads. If omitted, the server default (encoding) applies.")
+	s.Command.Flags().StringArrayVar(&s.EncryptionValidationMetadataValue, "encryption-validation-metadata-value", nil, "[Experimental] Payload metadata value used to identify encrypted payloads. Repeat to add additional values. If omitted, the server default (binary/encrypted) applies.")
+	s.Command.Flags().BoolVar(&s.EncryptionValidationInspectHeader, "encryption-validation-inspect-header", false, "[Experimental] Inspect workflow headers for encryption validation. Default is false.")
+	s.Command.Flags().BoolVar(&s.EncryptionValidationInspectFailure, "encryption-validation-inspect-failure", false, "[Experimental] Inspect Failure payloads for encryption validation. Default is false.")
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.CodecServerOptions.BuildFlags(s.Command.Flags())
@@ -2609,6 +2843,129 @@ func NewCloudNamespaceEditCommand(cctx *CommandContext, parent *CloudNamespaceCo
 	return &s
 }
 
+type CloudNamespaceEncryptionValidationCommand struct {
+	Parent  *CloudNamespaceCommand
+	Command cobra.Command
+}
+
+func NewCloudNamespaceEncryptionValidationCommand(cctx *CommandContext, parent *CloudNamespaceCommand) *CloudNamespaceEncryptionValidationCommand {
+	var s CloudNamespaceEncryptionValidationCommand
+	s.Parent = parent
+	s.Command.Use = "encryption-validation"
+	s.Command.Short = "[Experimental] Manage namespace payload encryption validation settings"
+	s.Command.Long = "Commands for managing payload encryption validation configuration of Temporal Cloud namespaces."
+	s.Command.Args = cobra.NoArgs
+	s.Command.AddCommand(&NewCloudNamespaceEncryptionValidationDisableCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNamespaceEncryptionValidationGetCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNamespaceEncryptionValidationSetCommand(cctx, &s).Command)
+	return &s
+}
+
+type CloudNamespaceEncryptionValidationDisableCommand struct {
+	Parent  *CloudNamespaceEncryptionValidationCommand
+	Command cobra.Command
+	ClientOptions
+	NamespaceOptions
+	AsyncOperationOptions
+	ResourceVersionOptions
+}
+
+func NewCloudNamespaceEncryptionValidationDisableCommand(cctx *CommandContext, parent *CloudNamespaceEncryptionValidationCommand) *CloudNamespaceEncryptionValidationDisableCommand {
+	var s CloudNamespaceEncryptionValidationDisableCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "disable [flags]"
+	s.Command.Short = "[Experimental] Disable payload encryption validation for a namespace"
+	if hasHighlighting {
+		s.Command.Long = "Disable payload encryption validation for a Temporal Cloud namespace.\nExisting metadata and inspect settings are kept. To turn validation back\non, use \x1b[1mset --mode warn\x1b[0m or \x1b[1mset --mode deny\x1b[0m. If validation is not\nconfigured or is already disabled, the command errors unless\n--idempotent is set.\n\nExample:\n\n\x1b[1mtemporal cloud namespace encryption-validation disable --namespace my-namespace.my-account\x1b[0m"
+	} else {
+		s.Command.Long = "Disable payload encryption validation for a Temporal Cloud namespace.\nExisting metadata and inspect settings are kept. To turn validation back\non, use `set --mode warn` or `set --mode deny`. If validation is not\nconfigured or is already disabled, the command errors unless\n--idempotent is set.\n\nExample:\n\n```\ntemporal cloud namespace encryption-validation disable --namespace my-namespace.my-account\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.NamespaceOptions.BuildFlags(s.Command.Flags())
+	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
+	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudNamespaceEncryptionValidationGetCommand struct {
+	Parent  *CloudNamespaceEncryptionValidationCommand
+	Command cobra.Command
+	ClientOptions
+	NamespaceOptions
+}
+
+func NewCloudNamespaceEncryptionValidationGetCommand(cctx *CommandContext, parent *CloudNamespaceEncryptionValidationCommand) *CloudNamespaceEncryptionValidationGetCommand {
+	var s CloudNamespaceEncryptionValidationGetCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "get [flags]"
+	s.Command.Short = "[Experimental] Get namespace payload encryption validation configuration"
+	if hasHighlighting {
+		s.Command.Long = "Retrieve the current payload encryption validation configuration for a Temporal Cloud namespace.\nIf the metadata key or values are not set, the server defaults that apply are shown\n(metadata-key=encoding, metadata-values=[binary/encrypted]).\n\nExample:\n\n\x1b[1mtemporal cloud namespace encryption-validation get --namespace my-namespace.my-account\x1b[0m"
+	} else {
+		s.Command.Long = "Retrieve the current payload encryption validation configuration for a Temporal Cloud namespace.\nIf the metadata key or values are not set, the server defaults that apply are shown\n(metadata-key=encoding, metadata-values=[binary/encrypted]).\n\nExample:\n\n```\ntemporal cloud namespace encryption-validation get --namespace my-namespace.my-account\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.NamespaceOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudNamespaceEncryptionValidationSetCommand struct {
+	Parent  *CloudNamespaceEncryptionValidationCommand
+	Command cobra.Command
+	ClientOptions
+	NamespaceOptions
+	AsyncOperationOptions
+	ResourceVersionOptions
+	Mode           string
+	MetadataKey    string
+	MetadataValue  []string
+	InspectHeader  bool
+	InspectFailure bool
+}
+
+func NewCloudNamespaceEncryptionValidationSetCommand(cctx *CommandContext, parent *CloudNamespaceEncryptionValidationCommand) *CloudNamespaceEncryptionValidationSetCommand {
+	var s CloudNamespaceEncryptionValidationSetCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "set [flags]"
+	s.Command.Short = "[Experimental] Set namespace payload encryption validation configuration"
+	if hasHighlighting {
+		s.Command.Long = "Configure payload encryption validation for a Temporal Cloud namespace.\nUse this command to turn validation on (--mode warn or --mode deny) and to\nchange its settings. At least one flag must be set. Omitted flags keep the\nexisting values. An empty metadata key means the server default applies\n(metadata-key=encoding); omit --metadata-value to keep the existing values,\nwhich default to [binary/encrypted]. If nothing would change, the command\nerrors unless --idempotent is set.\n\nExamples:\n\n\x1b[1mtemporal cloud namespace encryption-validation set --namespace my-namespace.my-account --mode warn\ntemporal cloud namespace encryption-validation set --namespace my-namespace.my-account --mode deny --metadata-key encoding --metadata-value binary/encrypted\x1b[0m"
+	} else {
+		s.Command.Long = "Configure payload encryption validation for a Temporal Cloud namespace.\nUse this command to turn validation on (--mode warn or --mode deny) and to\nchange its settings. At least one flag must be set. Omitted flags keep the\nexisting values. An empty metadata key means the server default applies\n(metadata-key=encoding); omit --metadata-value to keep the existing values,\nwhich default to [binary/encrypted]. If nothing would change, the command\nerrors unless --idempotent is set.\n\nExamples:\n\n```\ntemporal cloud namespace encryption-validation set --namespace my-namespace.my-account --mode warn\ntemporal cloud namespace encryption-validation set --namespace my-namespace.my-account --mode deny --metadata-key encoding --metadata-value binary/encrypted\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.Command.Flags().StringVar(&s.Mode, "mode", "", "Payload encryption validation mode. Valid values: disabled, warn, deny. If omitted, the existing mode is kept. Required when encryption validation is not configured yet.")
+	s.Command.Flags().StringVar(&s.MetadataKey, "metadata-key", "", "Payload metadata key used to identify encrypted payloads. If omitted, the existing key is kept.")
+	s.Command.Flags().StringArrayVar(&s.MetadataValue, "metadata-value", nil, "Payload metadata value used to identify encrypted payloads. Repeat to add additional values. Replaces the existing values. Values cannot be blank. If omitted, the existing values are kept.")
+	s.Command.Flags().BoolVar(&s.InspectHeader, "inspect-header", false, "Inspect workflow headers for encryption validation. If omitted, the existing value is kept.")
+	s.Command.Flags().BoolVar(&s.InspectFailure, "inspect-failure", false, "Inspect Failure payloads for encryption validation. If omitted, the existing value is kept.")
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.NamespaceOptions.BuildFlags(s.Command.Flags())
+	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
+	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
 type CloudNamespaceExportCommand struct {
 	Parent  *CloudNamespaceCommand
 	Command cobra.Command
@@ -2657,6 +3014,7 @@ type CloudNamespaceExportAzureBlobCreateCommand struct {
 	NamespaceOptions
 	AsyncOperationOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	ExportAzureBlobOptions
 	ExportAzureBlobRegionOptions
 }
@@ -2677,6 +3035,7 @@ func NewCloudNamespaceExportAzureBlobCreateCommand(cctx *CommandContext, parent 
 	s.NamespaceOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.ExportAzureBlobOptions.BuildFlags(s.Command.Flags())
 	s.ExportAzureBlobRegionOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
@@ -2695,6 +3054,7 @@ type CloudNamespaceExportAzureBlobUpdateCommand struct {
 	AsyncOperationOptions
 	ResourceVersionOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	TenantId       string
 	SubscriptionId string
 	ResourceGroup  string
@@ -2724,6 +3084,7 @@ func NewCloudNamespaceExportAzureBlobUpdateCommand(cctx *CommandContext, parent 
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
 		if err := s.run(cctx, args); err != nil {
 			cctx.Options.Fail(err)
@@ -2738,6 +3099,7 @@ type CloudNamespaceExportAzureBlobValidateCommand struct {
 	ClientOptions
 	NamespaceOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	ExportAzureBlobOptions
 	ExportAzureBlobRegionOptions
 }
@@ -2757,6 +3119,7 @@ func NewCloudNamespaceExportAzureBlobValidateCommand(cctx *CommandContext, paren
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.NamespaceOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.ExportAzureBlobOptions.BuildFlags(s.Command.Flags())
 	s.ExportAzureBlobRegionOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
@@ -2897,6 +3260,7 @@ type CloudNamespaceExportGcsCreateCommand struct {
 	NamespaceOptions
 	AsyncOperationOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	ExportGcsOptions
 	ExportGcsRegionOptions
 }
@@ -2917,6 +3281,7 @@ func NewCloudNamespaceExportGcsCreateCommand(cctx *CommandContext, parent *Cloud
 	s.NamespaceOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.ExportGcsOptions.BuildFlags(s.Command.Flags())
 	s.ExportGcsRegionOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
@@ -2935,6 +3300,7 @@ type CloudNamespaceExportGcsUpdateCommand struct {
 	AsyncOperationOptions
 	ResourceVersionOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	ServiceAccountEmail string
 	BucketName          string
 }
@@ -2958,6 +3324,7 @@ func NewCloudNamespaceExportGcsUpdateCommand(cctx *CommandContext, parent *Cloud
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
 		if err := s.run(cctx, args); err != nil {
 			cctx.Options.Fail(err)
@@ -2972,6 +3339,7 @@ type CloudNamespaceExportGcsValidateCommand struct {
 	ClientOptions
 	NamespaceOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	ExportGcsOptions
 	ExportGcsRegionOptions
 }
@@ -2991,6 +3359,7 @@ func NewCloudNamespaceExportGcsValidateCommand(cctx *CommandContext, parent *Clo
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.NamespaceOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.ExportGcsOptions.BuildFlags(s.Command.Flags())
 	s.ExportGcsRegionOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
@@ -3086,6 +3455,7 @@ type CloudNamespaceExportS3CreateCommand struct {
 	NamespaceOptions
 	AsyncOperationOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	ExportS3Options
 	ExportS3RegionOptions
 }
@@ -3106,6 +3476,7 @@ func NewCloudNamespaceExportS3CreateCommand(cctx *CommandContext, parent *CloudN
 	s.NamespaceOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.ExportS3Options.BuildFlags(s.Command.Flags())
 	s.ExportS3RegionOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
@@ -3124,6 +3495,7 @@ type CloudNamespaceExportS3UpdateCommand struct {
 	AsyncOperationOptions
 	ResourceVersionOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	RoleArn    string
 	BucketName string
 	KmsArn     string
@@ -3149,6 +3521,7 @@ func NewCloudNamespaceExportS3UpdateCommand(cctx *CommandContext, parent *CloudN
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
 		if err := s.run(cctx, args); err != nil {
 			cctx.Options.Fail(err)
@@ -3163,6 +3536,7 @@ type CloudNamespaceExportS3ValidateCommand struct {
 	ClientOptions
 	NamespaceOptions
 	ExportSinkOptions
+	ExportFilterOptions
 	ExportS3Options
 	ExportS3RegionOptions
 }
@@ -3182,6 +3556,7 @@ func NewCloudNamespaceExportS3ValidateCommand(cctx *CommandContext, parent *Clou
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.NamespaceOptions.BuildFlags(s.Command.Flags())
 	s.ExportSinkOptions.BuildFlags(s.Command.Flags())
+	s.ExportFilterOptions.BuildFlags(s.Command.Flags())
 	s.ExportS3Options.BuildFlags(s.Command.Flags())
 	s.ExportS3RegionOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
@@ -4611,6 +4986,7 @@ func NewCloudNexusEndpointCommand(cctx *CommandContext, parent *CloudNexusComman
 	s.Command.AddCommand(&NewCloudNexusEndpointDeleteCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNexusEndpointGetCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNexusEndpointListCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudNexusEndpointMoveToProjectCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudNexusEndpointUpdateCommand(cctx, &s).Command)
 	return &s
 }
@@ -4892,6 +5268,52 @@ func NewCloudNexusEndpointListCommand(cctx *CommandContext, parent *CloudNexusEn
 	s.Command.Flags().IntVar(&s.PageSize, "page-size", 0, "Number of endpoints to return per page. If no page size is provided, it will default to 100. A maximum of 1000 endpoints can be fetched at a time.")
 	s.Command.Flags().StringVar(&s.PageToken, "page-token", "", "Token for retrieving the next page of results. Initial value is empty string.")
 	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudNexusEndpointMoveToProjectCommand struct {
+	Parent  *CloudNexusEndpointCommand
+	Command cobra.Command
+	ClientOptions
+	ResourceVersionOptions
+	Name                 string
+	Id                   string
+	DestinationProjectId string
+	SourceProjectId      string
+	AsyncOperationId     string
+	Async                bool
+	PollInterval         cliext.FlagDuration
+}
+
+func NewCloudNexusEndpointMoveToProjectCommand(cctx *CommandContext, parent *CloudNexusEndpointCommand) *CloudNexusEndpointMoveToProjectCommand {
+	var s CloudNexusEndpointMoveToProjectCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "move-to-project [flags]"
+	s.Command.Short = "Move a Nexus Endpoint to a different project"
+	if hasHighlighting {
+		s.Command.Long = "Move a Nexus Endpoint to a different project within the same account.\nSpecify either \x1b[1m--name\x1b[0m or \x1b[1m--id\x1b[0m (exactly one is required).\n\nThe endpoint keeps its ID, name, target, allowed caller namespaces, and\nrouting, so Nexus calls through it are unaffected. Only the project that\ngoverns access to it changes: access granted through the source project\nis lost, and access granted through the destination project applies.\n\nExample:\n\n\x1b[1mtemporal cloud nexus endpoint move-to-project \\\n  --name my-endpoint \\\n  --destination-project-id my-destination-project \\\n  --source-project-id my-source-project\x1b[0m"
+	} else {
+		s.Command.Long = "Move a Nexus Endpoint to a different project within the same account.\nSpecify either `--name` or `--id` (exactly one is required).\n\nThe endpoint keeps its ID, name, target, allowed caller namespaces, and\nrouting, so Nexus calls through it are unaffected. Only the project that\ngoverns access to it changes: access granted through the source project\nis lost, and access granted through the destination project applies.\n\nExample:\n\n```\ntemporal cloud nexus endpoint move-to-project \\\n  --name my-endpoint \\\n  --destination-project-id my-destination-project \\\n  --source-project-id my-source-project\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.Command.Flags().StringVar(&s.Name, "name", "", "The name of the Nexus Endpoint to move.")
+	s.Command.Flags().StringVar(&s.Id, "id", "", "The ID of the Nexus Endpoint to move.")
+	s.Command.Flags().StringVar(&s.DestinationProjectId, "destination-project-id", "", "The ID of the project to move the Nexus Endpoint to. Required.")
+	_ = cobra.MarkFlagRequired(s.Command.Flags(), "destination-project-id")
+	s.Command.Flags().StringVar(&s.SourceProjectId, "source-project-id", "", "The ID of the project the Nexus Endpoint is expected to currently belong to. The move fails if the endpoint has since moved elsewhere. Required.")
+	_ = cobra.MarkFlagRequired(s.Command.Flags(), "source-project-id")
+	s.Command.Flags().StringVar(&s.AsyncOperationId, "async-operation-id", "", "Custom identifier for tracking this async operation. If not provided, a unique ID is generated automatically.")
+	s.Command.Flags().BoolVar(&s.Async, "async", false, "Return immediately after initiating the operation instead of waiting for completion. Use the returned operation ID to check status later.")
+	s.PollInterval = cliext.MustParseFlagDuration("1s")
+	s.Command.Flags().Var(&s.PollInterval, "poll-interval", "Time to wait between status checks when waiting for operation completion. Cannot be greater than 10 minutes. Supports minutes (m) and seconds (s).")
+	s.ClientOptions.BuildFlags(s.Command.Flags())
+	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
 		if err := s.run(cctx, args); err != nil {
 			cctx.Options.Fail(err)
