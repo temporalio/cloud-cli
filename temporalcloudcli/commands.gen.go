@@ -6314,6 +6314,7 @@ type CloudSignupCommand struct {
 	Domain             string
 	Audience           string
 	LoginMethod        cliext.FlagStringEnum
+	Resume             bool
 	ClientId           string
 	RedirectUrl        string
 	OnboardingAddress  string
@@ -6339,6 +6340,7 @@ func NewCloudSignupCommand(cctx *CommandContext, parent *CloudCommand) *CloudSig
 	_ = s.Command.Flags().MarkHidden("audience")
 	s.LoginMethod = cliext.NewFlagStringEnum([]string{"google", "microsoft", "password"}, "")
 	s.Command.Flags().Var(&s.LoginMethod, "login-method", "Login method to use, instead of choosing one interactively. Accepted values: google, microsoft, password.")
+	s.Command.Flags().BoolVar(&s.Resume, "resume", false, "Continue a sign-up you already started, for example after verifying your email.")
 	s.Command.Flags().StringVar(&s.ClientId, "client-id", "Cd2erICRRO9hzuGeoQyqO9iPfiCgCvMZ", "OAuth client identifier for authentication.")
 	_ = s.Command.Flags().MarkHidden("client-id")
 	s.Command.Flags().StringVar(&s.RedirectUrl, "redirect-url", "http://127.0.0.1:56628/callback", "Redirect URL for OAuth authentication flow.")

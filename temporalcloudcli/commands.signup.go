@@ -89,12 +89,13 @@ func (c *CloudSignupCommand) run(cctx *CommandContext, _ []string) error {
 }
 
 // login runs the browser login. Auth0 denies a new email + password user until
-// they verify their email; signup is safe to rerun, so it asks them to do that.
+// they verify their email; signup is safe to rerun, so it asks them to do that,
+// logging in to the account they just created.
 func (c *CloudSignupCommand) login(cctx *CommandContext, config *oauth2.Config, authParams []oauth2.AuthCodeOption) (*oauth2.Token, error) {
 	token, err := Login(cctx, config, !c.Parent.DisablePopUp, authParams...)
 	var authErr *AuthorizationError
 	if errors.As(err, &authErr) && authErr.IsEmailNotVerified() {
-		return nil, errors.New("verify your email using the link we sent you, then run `temporal cloud signup` again")
+		return nil, errors.New("verify your email using the link we sent you, then run `temporal cloud signup --login-method password --resume`")
 	}
 	return token, err
 }
@@ -125,12 +126,17 @@ var loginMethods = []struct {
 	{value: "password", label: "Email + Password"},
 }
 
-// chooseLoginMethod returns --login-method if set. Otherwise, in an interactive
-// terminal, it asks with an arrow-key menu. In any other case (scripts, agents,
-// JSON output) it returns "" and Auth0 shows its own provider picker.
+// chooseLoginMethod returns --login-method if set. With --resume it
+// returns "", since Auth0's login page already offers every method. Otherwise,
+// in an interactive terminal, it asks with an arrow-key menu. In any other case
+// (scripts, agents, JSON output) it returns "" and Auth0 shows its own provider
+// picker.
 func (c *CloudSignupCommand) chooseLoginMethod(cctx *CommandContext) (string, error) {
 	if c.LoginMethod.Value != "" {
 		return c.LoginMethod.Value, nil
+	}
+	if c.Resume {
+		return "", nil
 	}
 	if cctx.JSONOutput || !cliprompter.IsTerminal(cctx.Options.Stdin, cctx.Options.Stdout) {
 		// Stderr, so JSON on stdout stays parseable and agents still see the hint.
@@ -164,10 +170,12 @@ func (c *CloudSignupCommand) connectionAuthParams(connection string) []oauth2.Au
 		}
 		return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("connection", name)}
 	case "password":
-		return []oauth2.AuthCodeOption{
-			oauth2.SetAuthURLParam("connection", "Username-Password-Authentication"),
-			oauth2.SetAuthURLParam("screen_hint", "signup"),
+		params := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("connection", "Username-Password-Authentication")}
+		if !c.Resume {
+			// Our login page has no sign-up link, so a new user needs the sign-up screen.
+			params = append(params, oauth2.SetAuthURLParam("screen_hint", "signup"))
 		}
+		return params
 	default:
 		return nil
 	}

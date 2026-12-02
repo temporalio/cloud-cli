@@ -177,6 +177,10 @@ commands:
         enum-values: [google, microsoft, password]
         description: |
           Login method to use, instead of choosing one interactively.
+      - name: resume
+        type: bool
+        description: |
+          Continue a sign-up you already started, for example after verifying your email.
       - name: client-id
         type: string
         hidden: true
