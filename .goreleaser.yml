@@ -3,6 +3,7 @@ version: 2
 before:
   hooks:
     - go mod download
+    - rm -rf .dist-tmp/
 
 release:
   preflight:
@@ -22,7 +23,18 @@ archives:
       - tar.gz
     files:
       - LICENSE
-
+  - <<: &bundle_defaults
+      name_template: "temporal_cloud_cli_{{ .Version }}_with_temporal_cli_bundle_{{ .Os }}_{{ .Arch }}"
+    id: nix-bundle
+    ids:
+      - nix
+    formats:
+      - tar.gz
+    files:
+      - LICENSE
+      - src: ".dist-tmp/temporal_cli_{{ .Os }}_{{ .Arch }}/temporal"
+        dst: ""
+        strip_parent: true
   - <<: *archive_defaults
     id: windows-zip
     ids:
@@ -31,6 +43,17 @@ archives:
       - zip
     files:
       - LICENSE
+  - <<: *bundle_defaults
+    id: windows-bundle-zip
+    ids:
+      - windows
+    formats:
+      - zip
+    files:
+      - LICENSE
+      - src: .dist-tmp/temporal_cli_{{ .Os }}_{{ .Arch }}/temporal{{ if contains .Os "windows" }}.exe{{ end }}
+        dst: ""
+        strip_parent: true
 
     # used by SDKs as zip cannot be used by rust https://github.com/zip-rs/zip/issues/108
   - <<: *archive_defaults
@@ -42,6 +65,11 @@ archives:
 
 builds:
   - <<: &build_defaults
+      hooks: &build_hook_defaults
+        pre:
+          - gh release download -R temporalio/cli -p '*{{ .Os }}_{{ .Arch }}.tar.gz' -O .dist-tmp/temporal_cli_{{ .Os }}_{{ .Arch }}.tar.gz
+          - mkdir -p .dist-tmp/temporal_cli_{{ .Os }}_{{ .Arch }}
+          - tar -C .dist-tmp/temporal_cli_{{ .Os }}_{{ .Arch }} -xzf .dist-tmp/temporal_cli_{{ .Os }}_{{ .Arch }}.tar.gz
       dir: cmd/temporal-cloud
       binary: temporal-cloud
       ldflags:
@@ -61,6 +89,7 @@ builds:
     goos:
       - windows
     hooks:
+      <<: *build_hook_defaults
       post: # TODO sign Windows release
 
 checksum:

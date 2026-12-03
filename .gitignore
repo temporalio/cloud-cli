@@ -10,6 +10,8 @@
 /cloud-cli
 /temporal-cloud
 dist/
+# temporary directory for downloading bundled binaries
+.dist-tmp/
 # the cli clone for installing gen-commands
 cli/
 
