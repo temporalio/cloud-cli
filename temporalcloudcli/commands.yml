@@ -1263,16 +1263,17 @@ commands:
 
   # Namespace export commands
   - name: cloud namespace export
-    summary: Manage workflow history export sinks for namespaces
+    summary: Manage execution export sinks for namespaces
     description: |
-      Commands for managing workflow history export sinks for Temporal Cloud namespaces.
+      Commands for managing execution export sinks for Temporal Cloud namespaces.
 
-      Export sinks define destinations (S3, GCS, or Azure Blob) to which workflow history is exported.
+      An export sink specifies where Temporal Cloud sends exported data.
+      Supported destinations are S3, GCS, and Azure Blob Storage.
     has-init: false
   - name: cloud namespace export get
-    summary: Get a workflow history export sink
+    summary: Get an execution export sink
     description: |
-      Retrieve the configuration and status of a workflow history export sink for a
+      Retrieve the configuration and status of an execution export sink for a
       Temporal Cloud namespace.
 
       Example:
@@ -1286,9 +1287,9 @@ commands:
       - namespace
       - export-sink
   - name: cloud namespace export list
-    summary: List workflow history export sinks for a namespace
+    summary: List execution export sinks for a namespace
     description: |
-      List all workflow history export sinks configured for a Temporal Cloud namespace.
+      List all execution export sinks configured for a Temporal Cloud namespace.
 
       Example:
 
@@ -1300,9 +1301,9 @@ commands:
       - client
       - namespace
   - name: cloud namespace export delete
-    summary: Delete a workflow history export sink
+    summary: Delete an execution export sink
     description: |
-      Delete a workflow history export sink from a Temporal Cloud namespace.
+      Delete an execution export sink from a Temporal Cloud namespace.
 
       Example:
 
@@ -1317,9 +1318,9 @@ commands:
       - resource-version
       - export-sink
   - name: cloud namespace export enable
-    summary: Enable a workflow history export sink
+    summary: Enable an execution export sink
     description: |
-      Enable a previously disabled workflow history export sink for a Temporal Cloud namespace.
+      Enable a previously disabled execution export sink for a Temporal Cloud namespace.
 
       Example:
 
@@ -1334,9 +1335,9 @@ commands:
       - resource-version
       - export-sink
   - name: cloud namespace export disable
-    summary: Disable a workflow history export sink
+    summary: Disable an execution export sink
     description: |
-      Disable a workflow history export sink for a Temporal Cloud namespace.
+      Disable an execution export sink for a Temporal Cloud namespace.
       The sink configuration is preserved and can be re-enabled later.
 
       Example:
@@ -1352,14 +1353,14 @@ commands:
       - resource-version
       - export-sink
   - name: cloud namespace export s3
-    summary: Manage S3 workflow history export sinks
+    summary: Manage S3 execution export sinks
     description: |
-      Commands for managing S3 workflow history export sinks for Temporal Cloud namespaces.
+      Commands for managing S3 execution export sinks for Temporal Cloud namespaces.
     has-init: false
   - name: cloud namespace export s3 create
-    summary: Create an S3 workflow history export sink
+    summary: Create an S3 execution export sink
     description: |
-      Create a new S3 workflow history export sink for a Temporal Cloud namespace.
+      Create a new S3 execution export sink for a Temporal Cloud namespace.
       The sink is created in the enabled state.
 
       Example:
@@ -1379,9 +1380,9 @@ commands:
       - export-s3
       - export-s3-region
   - name: cloud namespace export s3 update
-    summary: Update an S3 workflow history export sink
+    summary: Update an S3 execution export sink
     description: |
-      Update the configuration of an existing S3 workflow history export sink.
+      Update the configuration of an existing S3 execution export sink.
       Only the flags you provide are changed; omitted flags keep their current
       values. The enabled/disabled state and region are also preserved.
 
@@ -1418,9 +1419,9 @@ commands:
           The AWS KMS key ARN for server-side encryption of exported data.
           If omitted, the current value is kept.
   - name: cloud namespace export s3 validate
-    summary: Validate an S3 workflow history export sink configuration
+    summary: Validate an S3 execution export sink configuration
     description: |
-      Validate an S3 workflow history export sink configuration without creating or updating it.
+      Validate an S3 execution export sink configuration without creating or updating it.
       A successful response means the configuration is valid.
 
       Example:
@@ -1439,14 +1440,14 @@ commands:
       - export-s3
       - export-s3-region
   - name: cloud namespace export gcs
-    summary: Manage GCS workflow history export sinks
+    summary: Manage GCS execution export sinks
     description: |
-      Commands for managing GCS workflow history export sinks for Temporal Cloud namespaces.
+      Commands for managing GCS execution export sinks for Temporal Cloud namespaces.
     has-init: false
   - name: cloud namespace export gcs create
-    summary: Create a GCS workflow history export sink
+    summary: Create a GCS execution export sink
     description: |
-      Create a new GCS workflow history export sink for a Temporal Cloud namespace.
+      Create a new GCS execution export sink for a Temporal Cloud namespace.
       The sink is created in the enabled state.
 
       Example:
@@ -1466,9 +1467,9 @@ commands:
       - export-gcs
       - export-gcs-region
   - name: cloud namespace export gcs update
-    summary: Update a GCS workflow history export sink
+    summary: Update a GCS execution export sink
     description: |
-      Update the configuration of an existing GCS workflow history export sink.
+      Update the configuration of an existing GCS execution export sink.
       Only the flags you provide are changed; omitted flags keep their current
       values. The enabled/disabled state and region are also preserved.
 
@@ -1500,9 +1501,9 @@ commands:
           The name of the destination GCS bucket.
           If omitted, the current value is kept.
   - name: cloud namespace export gcs validate
-    summary: Validate a GCS workflow history export sink configuration
+    summary: Validate a GCS execution export sink configuration
     description: |
-      Validate a GCS workflow history export sink configuration without creating or updating it.
+      Validate a GCS execution export sink configuration without creating or updating it.
       A successful response means the configuration is valid.
 
       Example:
@@ -1521,14 +1522,14 @@ commands:
       - export-gcs
       - export-gcs-region
   - name: cloud namespace export azure-blob
-    summary: Manage Azure Blob workflow history export sinks
+    summary: Manage Azure Blob execution export sinks
     description: |
-      Commands for managing Azure Blob workflow history export sinks for Temporal Cloud namespaces.
+      Commands for managing Azure Blob execution export sinks for Temporal Cloud namespaces.
     has-init: false
   - name: cloud namespace export azure-blob create
-    summary: Create an Azure Blob workflow history export sink
+    summary: Create an Azure Blob execution export sink
     description: |
-      Create a new Azure Blob workflow history export sink for a Temporal Cloud namespace.
+      Create a new Azure Blob execution export sink for a Temporal Cloud namespace.
       The sink is created in the enabled state.
 
       Example:
@@ -1550,9 +1551,9 @@ commands:
       - export-azure-blob
       - export-azure-blob-region
   - name: cloud namespace export azure-blob update
-    summary: Update an Azure Blob workflow history export sink
+    summary: Update an Azure Blob execution export sink
     description: |
-      Update the configuration of an existing Azure Blob workflow history export sink.
+      Update the configuration of an existing Azure Blob execution export sink.
       Only the flags you provide are changed; omitted flags keep their current
       values. The enabled/disabled state and region are also preserved.
 
@@ -1598,9 +1599,9 @@ commands:
           The name of the destination Azure Blob container where Temporal will send data.
           If omitted, the current value is kept.
   - name: cloud namespace export azure-blob validate
-    summary: Validate an Azure Blob workflow history export sink configuration
+    summary: Validate an Azure Blob execution export sink configuration
     description: |
-      Validate an Azure Blob workflow history export sink configuration without creating or updating it.
+      Validate an Azure Blob execution export sink configuration without creating or updating it.
       A successful response means the configuration is valid.
 
       Example:
@@ -5638,9 +5639,9 @@ option-sets:
       - name: disable-standalone-activity-export
         type: bool
         description: |
-          Disable export of standalone activity events. Workflow history export is unaffected.
-          On update, omitting this flag keeps the current setting. Use
-          --disable-standalone-activity-export=false to re-enable standalone activity export.
+          Disable export of Standalone Activity events. Workflow History export continues.
+          On update, omit this flag to keep the current setting or pass
+          --disable-standalone-activity-export=false to re-enable Standalone Activity export.
   - name: export-s3
     options:
       - name: role-arn
