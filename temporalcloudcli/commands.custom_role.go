@@ -91,10 +91,11 @@ func (c *CloudCustomRoleUpdateCommand) run(cctx *CommandContext, _ []string) err
 	if err != nil {
 		return err
 	}
-	// AIDEV-NOTE: project_id is immutable and --spec replaces the whole spec. Keep the existing
-	// project when the provided spec omits it; sending it empty would be rejected by the server.
-	if spec.ProjectId == "" {
-		spec.ProjectId = res.GetCustomRole().GetSpec().GetProjectId()
+	// AIDEV-NOTE: project_id is immutable and --spec replaces the whole spec, so a project role's
+	// spec must repeat its project. Reject an omitted projectId before the prompt; the server
+	// rejects any other project_id change.
+	if projectID := res.GetCustomRole().GetSpec().GetProjectId(); projectID != "" && spec.ProjectId == "" {
+		return fmt.Errorf(`custom role %q belongs to project %q; set "projectId" in --spec`, c.RoleId, projectID)
 	}
 	yes, err := cctx.GetPrompter().PromptApply(res.CustomRole.Spec, spec, false)
 	if err != nil {

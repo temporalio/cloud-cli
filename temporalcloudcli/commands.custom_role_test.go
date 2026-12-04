@@ -318,10 +318,10 @@ func TestUpdateCustomRole(t *testing.T) {
 			asyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op-update"},
 		},
 		{
-			name: "KeepsExistingProjectId",
+			name: "ProjectRole",
 			cmd: temporalcloudcli.CloudCustomRoleUpdateCommand{
 				RoleIdOptions: temporalcloudcli.RoleIdOptions{RoleId: "role-p1"},
-				Spec:          testRoleSpecJSON,
+				Spec:          testProjectRoleSpecJSON,
 			},
 			cloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
 				c.EXPECT().
@@ -339,6 +339,19 @@ func TestUpdateCustomRole(t *testing.T) {
 			},
 			promptOptions:      temporalcloudcli.TestPromptOptions{ExpectPrompApply: true, PromptResult: true},
 			asyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op-update"},
+		},
+		{
+			name: "ProjectRoleSpecMissingProjectId",
+			cmd: temporalcloudcli.CloudCustomRoleUpdateCommand{
+				RoleIdOptions: temporalcloudcli.RoleIdOptions{RoleId: "role-p1"},
+				Spec:          testRoleSpecJSON,
+			},
+			cloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
+				c.EXPECT().
+					GetCustomRole(mock.Anything, &cloudservice.GetCustomRoleRequest{RoleId: "role-p1"}, mock.Anything).
+					Return(&cloudservice.GetCustomRoleResponse{CustomRole: testProjectRole}, nil)
+			},
+			expectedErr: `custom role "role-p1" belongs to project "proj-1"; set "projectId" in --spec`,
 		},
 		{
 			name: "ResourceVersionOverride",

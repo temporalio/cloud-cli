@@ -3590,8 +3590,9 @@ commands:
     summary: '[Experimental] Update an existing Temporal Cloud custom role'
     description: |
       Update an existing Temporal Cloud custom role from a JSON specification.
-      Replaces the role's spec with the provided one. If the spec omits
-      "projectId", the role's existing project is kept.
+      Replaces the role's spec with the provided one. A role's project
+      cannot be changed, so the spec of a project-scoped role must set
+      "projectId" to that project.
 
       Example:
 
