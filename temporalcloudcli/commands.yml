@@ -3928,9 +3928,7 @@ commands:
   - name: cloud user set-project-access
     summary: Set project access for a user
     description: |
-      Set project-level access for a Temporal Cloud user. Keeps the user's
-      custom roles in the project; use `temporal cloud user set-custom-roles
-      --project-id` to change them.
+      Set project-level access for a Temporal Cloud user.
 
       Project roles: admin, write, read, list, contribute, member.
 
@@ -4480,9 +4478,7 @@ commands:
   - name: cloud service-account set-project-access
     summary: Set project access for a service account
     description: |
-      Set project-level access for a Temporal Cloud service account. Keeps
-      the service account's custom roles in the project; use `temporal cloud
-      service-account set-custom-roles --project-id` to change them.
+      Set project-level access for a Temporal Cloud service account.
 
       Project roles: admin, write, read, list, contribute, member.
 
