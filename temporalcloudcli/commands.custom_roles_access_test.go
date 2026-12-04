@@ -628,3 +628,235 @@ func TestUserGroupUpdateWithCustomRoles_Replace(t *testing.T) {
 	})
 }
 
+// ---- Project-level custom roles ----
+
+// withProjectAccess adds a "project-1" entry to access with the given role and custom roles.
+func withProjectAccess(
+	access *identityv1.Access,
+	role identityv1.ProjectAccess_ProjectRole,
+	customRoles ...string,
+) *identityv1.Access {
+	access.ProjectAccesses = map[string]*identityv1.ProjectAccess{
+		"project-1": {Role: role, CustomRoles: customRoles},
+	}
+	return access
+}
+
+func TestSetProjectAccessPreservesCustomRoles_User(t *testing.T) {
+	existing := userWithRoles(identityv1.AccountAccess_ROLE_DEVELOPER)
+	withProjectAccess(existing.Spec.Access, identityv1.ProjectAccess_PROJECT_ROLE_READ, "preserved")
+	temporalcloudcli.TestCommand(t, &temporalcloudcli.CloudUserSetProjectAccessCommand{
+		UserIdentificationOptions: temporalcloudcli.UserIdentificationOptions{UserId: "user-1"},
+		ProjectId:                 "project-1",
+		ProjectRole:               "write",
+	}, temporalcloudcli.TestCommandOptions{
+		CloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
+			c.EXPECT().
+				GetUser(mock.Anything, mock.Anything, mock.Anything).
+				Return(&cloudservice.GetUserResponse{User: existing}, nil)
+			c.EXPECT().
+				SetUserProjectAccess(mock.Anything, &cloudservice.SetUserProjectAccessRequest{
+					ProjectId: "project-1",
+					UserId:    "user-1",
+					Access: &identityv1.ProjectAccess{
+						Role:        identityv1.ProjectAccess_PROJECT_ROLE_WRITE,
+						CustomRoles: []string{"preserved"},
+					},
+					ResourceVersion: "rv-1",
+				}, mock.Anything).
+				Return(&cloudservice.SetUserProjectAccessResponse{
+					AsyncOperation: &operation.AsyncOperation{Id: "op"},
+				}, nil)
+		},
+		PromptOptions:      temporalcloudcli.TestPromptOptions{ExpectPromptYes: true, PromptResult: true},
+		AsyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op"},
+		JSONOutput:         true,
+	})
+}
+
+func TestSetProjectAccessPreservesCustomRoles_UserGroup(t *testing.T) {
+	existing := groupWithRoles(identityv1.AccountAccess_ROLE_DEVELOPER)
+	withProjectAccess(existing.Spec.Access, identityv1.ProjectAccess_PROJECT_ROLE_READ, "preserved")
+	temporalcloudcli.TestCommand(t, &temporalcloudcli.CloudUserGroupSetProjectAccessCommand{
+		GroupIdOptions: temporalcloudcli.GroupIdOptions{GroupId: "group-1"},
+		ProjectId:      "project-1",
+		ProjectRole:    "write",
+	}, temporalcloudcli.TestCommandOptions{
+		CloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
+			c.EXPECT().
+				GetUserGroup(mock.Anything, mock.Anything, mock.Anything).
+				Return(&cloudservice.GetUserGroupResponse{Group: existing}, nil)
+			c.EXPECT().
+				SetUserGroupProjectAccess(mock.Anything, &cloudservice.SetUserGroupProjectAccessRequest{
+					ProjectId: "project-1",
+					GroupId:   "group-1",
+					Access: &identityv1.ProjectAccess{
+						Role:        identityv1.ProjectAccess_PROJECT_ROLE_WRITE,
+						CustomRoles: []string{"preserved"},
+					},
+					ResourceVersion: "rv-1",
+				}, mock.Anything).
+				Return(&cloudservice.SetUserGroupProjectAccessResponse{
+					AsyncOperation: &operation.AsyncOperation{Id: "op"},
+				}, nil)
+		},
+		PromptOptions:      temporalcloudcli.TestPromptOptions{ExpectPromptYes: true, PromptResult: true},
+		AsyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op"},
+		JSONOutput:         true,
+	})
+}
+
+func TestSetProjectAccessPreservesCustomRoles_ServiceAccount(t *testing.T) {
+	existing := saWithRoles(identityv1.AccountAccess_ROLE_DEVELOPER)
+	withProjectAccess(existing.Spec.Access, identityv1.ProjectAccess_PROJECT_ROLE_READ, "preserved")
+	temporalcloudcli.TestCommand(t, &temporalcloudcli.CloudServiceAccountSetProjectAccessCommand{
+		ServiceAccountId: "sa-1",
+		ProjectId:        "project-1",
+		ProjectRole:      "write",
+	}, temporalcloudcli.TestCommandOptions{
+		CloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
+			c.EXPECT().
+				GetServiceAccount(mock.Anything, mock.Anything, mock.Anything).
+				Return(&cloudservice.GetServiceAccountResponse{ServiceAccount: existing}, nil)
+			c.EXPECT().
+				SetServiceAccountProjectAccess(mock.Anything, &cloudservice.SetServiceAccountProjectAccessRequest{
+					ProjectId:        "project-1",
+					ServiceAccountId: "sa-1",
+					Access: &identityv1.ProjectAccess{
+						Role:        identityv1.ProjectAccess_PROJECT_ROLE_WRITE,
+						CustomRoles: []string{"preserved"},
+					},
+					ResourceVersion: "rv-1",
+				}, mock.Anything).
+				Return(&cloudservice.SetServiceAccountProjectAccessResponse{
+					AsyncOperation: &operation.AsyncOperation{Id: "op"},
+				}, nil)
+		},
+		PromptOptions:      temporalcloudcli.TestPromptOptions{ExpectPromptYes: true, PromptResult: true},
+		AsyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op"},
+		JSONOutput:         true,
+	})
+}
+
+func TestUserSetCustomRoles_Project(t *testing.T) {
+	existing := userWithRoles(identityv1.AccountAccess_ROLE_DEVELOPER)
+	withProjectAccess(existing.Spec.Access, identityv1.ProjectAccess_PROJECT_ROLE_READ, "old")
+	temporalcloudcli.TestCommand(t, &temporalcloudcli.CloudUserSetCustomRolesCommand{
+		UserIdentificationOptions: temporalcloudcli.UserIdentificationOptions{UserId: "user-1"},
+		CustomRoleOptions:         temporalcloudcli.CustomRoleOptions{CustomRole: []string{"role-a", "role-b", "role-a"}},
+		ProjectId:                 "project-1",
+	}, temporalcloudcli.TestCommandOptions{
+		CloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
+			c.EXPECT().
+				GetUser(mock.Anything, mock.Anything, mock.Anything).
+				Return(&cloudservice.GetUserResponse{User: existing}, nil)
+			c.EXPECT().
+				SetUserProjectAccess(mock.Anything, &cloudservice.SetUserProjectAccessRequest{
+					ProjectId: "project-1",
+					UserId:    "user-1",
+					Access: &identityv1.ProjectAccess{
+						Role:        identityv1.ProjectAccess_PROJECT_ROLE_READ,
+						CustomRoles: []string{"role-a", "role-b"},
+					},
+					ResourceVersion: "rv-1",
+				}, mock.Anything).
+				Return(&cloudservice.SetUserProjectAccessResponse{
+					AsyncOperation: &operation.AsyncOperation{Id: "op"},
+				}, nil)
+		},
+		PromptOptions:      temporalcloudcli.TestPromptOptions{ExpectPrompApply: true, PromptResult: true},
+		AsyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op"},
+		JSONOutput:         true,
+	})
+}
+
+func TestUserSetCustomRoles_ProjectWithoutProjectRole(t *testing.T) {
+	temporalcloudcli.TestCommand(t, &temporalcloudcli.CloudUserSetCustomRolesCommand{
+		UserIdentificationOptions: temporalcloudcli.UserIdentificationOptions{UserId: "user-1"},
+		CustomRoleOptions:         temporalcloudcli.CustomRoleOptions{CustomRole: []string{"role-a"}},
+		ProjectId:                 "project-1",
+	}, temporalcloudcli.TestCommandOptions{
+		CloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
+			c.EXPECT().
+				GetUser(mock.Anything, mock.Anything, mock.Anything).
+				Return(&cloudservice.GetUserResponse{User: userWithRoles(identityv1.AccountAccess_ROLE_DEVELOPER)}, nil)
+			c.EXPECT().
+				SetUserProjectAccess(mock.Anything, &cloudservice.SetUserProjectAccessRequest{
+					ProjectId:       "project-1",
+					UserId:          "user-1",
+					Access:          &identityv1.ProjectAccess{CustomRoles: []string{"role-a"}},
+					ResourceVersion: "rv-1",
+				}, mock.Anything).
+				Return(&cloudservice.SetUserProjectAccessResponse{
+					AsyncOperation: &operation.AsyncOperation{Id: "op"},
+				}, nil)
+		},
+		PromptOptions:      temporalcloudcli.TestPromptOptions{ExpectPrompApply: true, PromptResult: true},
+		AsyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op"},
+		JSONOutput:         true,
+	})
+}
+
+func TestUserGroupSetCustomRoles_Project(t *testing.T) {
+	existing := groupWithRoles(identityv1.AccountAccess_ROLE_DEVELOPER)
+	withProjectAccess(existing.Spec.Access, identityv1.ProjectAccess_PROJECT_ROLE_READ, "old")
+	temporalcloudcli.TestCommand(t, &temporalcloudcli.CloudUserGroupSetCustomRolesCommand{
+		GroupIdOptions:    temporalcloudcli.GroupIdOptions{GroupId: "group-1"},
+		CustomRoleOptions: temporalcloudcli.CustomRoleOptions{CustomRole: []string{"role-a"}},
+		ProjectId:         "project-1",
+	}, temporalcloudcli.TestCommandOptions{
+		CloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
+			c.EXPECT().
+				GetUserGroup(mock.Anything, mock.Anything, mock.Anything).
+				Return(&cloudservice.GetUserGroupResponse{Group: existing}, nil)
+			c.EXPECT().
+				SetUserGroupProjectAccess(mock.Anything, &cloudservice.SetUserGroupProjectAccessRequest{
+					ProjectId: "project-1",
+					GroupId:   "group-1",
+					Access: &identityv1.ProjectAccess{
+						Role:        identityv1.ProjectAccess_PROJECT_ROLE_READ,
+						CustomRoles: []string{"role-a"},
+					},
+					ResourceVersion: "rv-1",
+				}, mock.Anything).
+				Return(&cloudservice.SetUserGroupProjectAccessResponse{
+					AsyncOperation: &operation.AsyncOperation{Id: "op"},
+				}, nil)
+		},
+		PromptOptions:      temporalcloudcli.TestPromptOptions{ExpectPrompApply: true, PromptResult: true},
+		AsyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op"},
+		JSONOutput:         true,
+	})
+}
+
+func TestServiceAccountSetCustomRoles_Project(t *testing.T) {
+	existing := saWithRoles(identityv1.AccountAccess_ROLE_DEVELOPER)
+	withProjectAccess(existing.Spec.Access, identityv1.ProjectAccess_PROJECT_ROLE_READ, "old")
+	temporalcloudcli.TestCommand(t, &temporalcloudcli.CloudServiceAccountSetCustomRolesCommand{
+		ServiceAccountId:  "sa-1",
+		CustomRoleOptions: temporalcloudcli.CustomRoleOptions{CustomRole: []string{"role-a"}},
+		ProjectId:         "project-1",
+	}, temporalcloudcli.TestCommandOptions{
+		CloudClientExpectations: func(c *cloudmock.MockCloudServiceClient) {
+			c.EXPECT().
+				GetServiceAccount(mock.Anything, mock.Anything, mock.Anything).
+				Return(&cloudservice.GetServiceAccountResponse{ServiceAccount: existing}, nil)
+			c.EXPECT().
+				SetServiceAccountProjectAccess(mock.Anything, &cloudservice.SetServiceAccountProjectAccessRequest{
+					ProjectId:        "project-1",
+					ServiceAccountId: "sa-1",
+					Access: &identityv1.ProjectAccess{
+						Role:        identityv1.ProjectAccess_PROJECT_ROLE_READ,
+						CustomRoles: []string{"role-a"},
+					},
+					ResourceVersion: "rv-1",
+				}, mock.Anything).
+				Return(&cloudservice.SetServiceAccountProjectAccessResponse{
+					AsyncOperation: &operation.AsyncOperation{Id: "op"},
+				}, nil)
+		},
+		PromptOptions:      temporalcloudcli.TestPromptOptions{ExpectPrompApply: true, PromptResult: true},
+		AsyncPollerOptions: temporalcloudcli.TestAsyncPollerOptions{AsyncOperationID: "op"},
+		JSONOutput:         true,
+	})
+}
