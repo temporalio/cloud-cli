@@ -6193,6 +6193,7 @@ type CloudServiceAccountSetCustomRolesCommand struct {
 	ResourceVersionOptions
 	CustomRoleOptions
 	ServiceAccountId string
+	ProjectId        string
 }
 
 func NewCloudServiceAccountSetCustomRolesCommand(cctx *CommandContext, parent *CloudServiceAccountCommand) *CloudServiceAccountSetCustomRolesCommand {
@@ -6202,13 +6203,14 @@ func NewCloudServiceAccountSetCustomRolesCommand(cctx *CommandContext, parent *C
 	s.Command.Use = "set-custom-roles [flags]"
 	s.Command.Short = "[Experimental] Set custom role assignments for a service account"
 	if hasHighlighting {
-		s.Command.Long = "Set the custom roles assigned to a Temporal Cloud service account.\nReplaces the service account's current custom role list. Pass no\n--custom-role flags to remove all custom roles.\n\nNot valid for namespace-scoped service accounts.\n\nExample:\n\n\x1b[1mtemporal cloud service-account set-custom-roles --service-account-id my-sa-id \\\n  --custom-role role-id-1 --custom-role role-id-2\x1b[0m"
+		s.Command.Long = "Set the account-scoped custom roles assigned to a Temporal Cloud service\naccount, or with --project-id, the service account's custom roles in\nthat project. Replaces the current list in that scope. Pass no\n--custom-role flags to remove all custom roles in that scope.\n\nNot valid for namespace-scoped service accounts.\n\nExample:\n\n\x1b[1mtemporal cloud service-account set-custom-roles --service-account-id my-sa-id \\\n  --custom-role role-id-1 --custom-role role-id-2\ntemporal cloud service-account set-custom-roles --service-account-id my-sa-id \\\n  --project-id my-project-id --custom-role project-role-id\x1b[0m"
 	} else {
-		s.Command.Long = "Set the custom roles assigned to a Temporal Cloud service account.\nReplaces the service account's current custom role list. Pass no\n--custom-role flags to remove all custom roles.\n\nNot valid for namespace-scoped service accounts.\n\nExample:\n\n```\ntemporal cloud service-account set-custom-roles --service-account-id my-sa-id \\\n  --custom-role role-id-1 --custom-role role-id-2\n```"
+		s.Command.Long = "Set the account-scoped custom roles assigned to a Temporal Cloud service\naccount, or with --project-id, the service account's custom roles in\nthat project. Replaces the current list in that scope. Pass no\n--custom-role flags to remove all custom roles in that scope.\n\nNot valid for namespace-scoped service accounts.\n\nExample:\n\n```\ntemporal cloud service-account set-custom-roles --service-account-id my-sa-id \\\n  --custom-role role-id-1 --custom-role role-id-2\ntemporal cloud service-account set-custom-roles --service-account-id my-sa-id \\\n  --project-id my-project-id --custom-role project-role-id\n```"
 	}
 	s.Command.Args = cobra.NoArgs
 	s.Command.Flags().StringVar(&s.ServiceAccountId, "service-account-id", "", "The ID of the service account. Required.")
 	_ = cobra.MarkFlagRequired(s.Command.Flags(), "service-account-id")
+	s.Command.Flags().StringVar(&s.ProjectId, "project-id", "", "Set the custom roles in this project. If omitted, only the account-scoped custom roles are set.")
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
@@ -6239,9 +6241,9 @@ func NewCloudServiceAccountSetProjectAccessCommand(cctx *CommandContext, parent 
 	s.Command.Use = "set-project-access [flags]"
 	s.Command.Short = "Set project access for a service account"
 	if hasHighlighting {
-		s.Command.Long = "Set project-level access for a Temporal Cloud service account.\n\nProject roles: admin, write, read, list, contribute, member.\n\nExample:\n\n\x1b[1mtemporal cloud service-account set-project-access --service-account-id my-sa-id \\\n  --project-id my-project-id --project-role write\x1b[0m"
+		s.Command.Long = "Set project-level access for a Temporal Cloud service account. Keeps\nthe service account's custom roles in the project; use \x1b[1mtemporal cloud\nservice-account set-custom-roles --project-id\x1b[0m to change them.\n\nProject roles: admin, write, read, list, contribute, member.\n\nExample:\n\n\x1b[1mtemporal cloud service-account set-project-access --service-account-id my-sa-id \\\n  --project-id my-project-id --project-role write\x1b[0m"
 	} else {
-		s.Command.Long = "Set project-level access for a Temporal Cloud service account.\n\nProject roles: admin, write, read, list, contribute, member.\n\nExample:\n\n```\ntemporal cloud service-account set-project-access --service-account-id my-sa-id \\\n  --project-id my-project-id --project-role write\n```"
+		s.Command.Long = "Set project-level access for a Temporal Cloud service account. Keeps\nthe service account's custom roles in the project; use `temporal cloud\nservice-account set-custom-roles --project-id` to change them.\n\nProject roles: admin, write, read, list, contribute, member.\n\nExample:\n\n```\ntemporal cloud service-account set-project-access --service-account-id my-sa-id \\\n  --project-id my-project-id --project-role write\n```"
 	}
 	s.Command.Args = cobra.NoArgs
 	s.Command.Flags().StringVar(&s.ServiceAccountId, "service-account-id", "", "The ID of the service account. Required.")
@@ -6627,6 +6629,7 @@ type CloudUserSetCustomRolesCommand struct {
 	ResourceVersionOptions
 	UserIdentificationOptions
 	CustomRoleOptions
+	ProjectId string
 }
 
 func NewCloudUserSetCustomRolesCommand(cctx *CommandContext, parent *CloudUserCommand) *CloudUserSetCustomRolesCommand {
@@ -6636,11 +6639,12 @@ func NewCloudUserSetCustomRolesCommand(cctx *CommandContext, parent *CloudUserCo
 	s.Command.Use = "set-custom-roles [flags]"
 	s.Command.Short = "[Experimental] Set custom role assignments for a user"
 	if hasHighlighting {
-		s.Command.Long = "Set the custom roles assigned to a Temporal Cloud user. Replaces the\nuser's current custom role list. Pass no --custom-role flags to remove\nall custom roles.\n\nSpecify the user with either --user-id or --user-email (not both).\n\nExample:\n\n\x1b[1mtemporal cloud user set-custom-roles --user-email alice@example.com \\\n  --custom-role role-id-1 --custom-role role-id-2\x1b[0m"
+		s.Command.Long = "Set the account-scoped custom roles assigned to a Temporal Cloud user,\nor with --project-id, the user's custom roles in that project. Replaces\nthe current list in that scope. Pass no --custom-role flags to remove\nall custom roles in that scope.\n\nSpecify the user with either --user-id or --user-email (not both).\n\nExample:\n\n\x1b[1mtemporal cloud user set-custom-roles --user-email alice@example.com \\\n  --custom-role role-id-1 --custom-role role-id-2\ntemporal cloud user set-custom-roles --user-email alice@example.com \\\n  --project-id my-project-id --custom-role project-role-id\x1b[0m"
 	} else {
-		s.Command.Long = "Set the custom roles assigned to a Temporal Cloud user. Replaces the\nuser's current custom role list. Pass no --custom-role flags to remove\nall custom roles.\n\nSpecify the user with either --user-id or --user-email (not both).\n\nExample:\n\n```\ntemporal cloud user set-custom-roles --user-email alice@example.com \\\n  --custom-role role-id-1 --custom-role role-id-2\n```"
+		s.Command.Long = "Set the account-scoped custom roles assigned to a Temporal Cloud user,\nor with --project-id, the user's custom roles in that project. Replaces\nthe current list in that scope. Pass no --custom-role flags to remove\nall custom roles in that scope.\n\nSpecify the user with either --user-id or --user-email (not both).\n\nExample:\n\n```\ntemporal cloud user set-custom-roles --user-email alice@example.com \\\n  --custom-role role-id-1 --custom-role role-id-2\ntemporal cloud user set-custom-roles --user-email alice@example.com \\\n  --project-id my-project-id --custom-role project-role-id\n```"
 	}
 	s.Command.Args = cobra.NoArgs
+	s.Command.Flags().StringVar(&s.ProjectId, "project-id", "", "Set the custom roles in this project. If omitted, only the account-scoped custom roles are set.")
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
@@ -6708,9 +6712,9 @@ func NewCloudUserSetProjectAccessCommand(cctx *CommandContext, parent *CloudUser
 	s.Command.Use = "set-project-access [flags]"
 	s.Command.Short = "Set project access for a user"
 	if hasHighlighting {
-		s.Command.Long = "Set project-level access for a Temporal Cloud user.\n\nProject roles: admin, write, read, list, contribute, member.\n\nSpecify the user with either --user-id or --user-email (not both).\n\nExample:\n\n\x1b[1mtemporal cloud user set-project-access --user-id my-user-id \\\n  --project-id my-project-id --project-role write\x1b[0m"
+		s.Command.Long = "Set project-level access for a Temporal Cloud user. Keeps the user's\ncustom roles in the project; use \x1b[1mtemporal cloud user set-custom-roles\n--project-id\x1b[0m to change them.\n\nProject roles: admin, write, read, list, contribute, member.\n\nSpecify the user with either --user-id or --user-email (not both).\n\nExample:\n\n\x1b[1mtemporal cloud user set-project-access --user-id my-user-id \\\n  --project-id my-project-id --project-role write\x1b[0m"
 	} else {
-		s.Command.Long = "Set project-level access for a Temporal Cloud user.\n\nProject roles: admin, write, read, list, contribute, member.\n\nSpecify the user with either --user-id or --user-email (not both).\n\nExample:\n\n```\ntemporal cloud user set-project-access --user-id my-user-id \\\n  --project-id my-project-id --project-role write\n```"
+		s.Command.Long = "Set project-level access for a Temporal Cloud user. Keeps the user's\ncustom roles in the project; use `temporal cloud user set-custom-roles\n--project-id` to change them.\n\nProject roles: admin, write, read, list, contribute, member.\n\nSpecify the user with either --user-id or --user-email (not both).\n\nExample:\n\n```\ntemporal cloud user set-project-access --user-id my-user-id \\\n  --project-id my-project-id --project-role write\n```"
 	}
 	s.Command.Args = cobra.NoArgs
 	s.Command.Flags().StringVar(&s.ProjectId, "project-id", "", "The ID of the project. Required.")
@@ -7256,6 +7260,7 @@ type CloudUserGroupSetCustomRolesCommand struct {
 	AsyncOperationOptions
 	ResourceVersionOptions
 	CustomRoleOptions
+	ProjectId string
 }
 
 func NewCloudUserGroupSetCustomRolesCommand(cctx *CommandContext, parent *CloudUserGroupCommand) *CloudUserGroupSetCustomRolesCommand {
@@ -7265,11 +7270,12 @@ func NewCloudUserGroupSetCustomRolesCommand(cctx *CommandContext, parent *CloudU
 	s.Command.Use = "set-custom-roles [flags]"
 	s.Command.Short = "[Experimental] Set custom role assignments for a user group"
 	if hasHighlighting {
-		s.Command.Long = "Set the custom roles assigned to a Temporal Cloud user group. Replaces\nthe group's current custom role list. Pass no --custom-role flags to\nremove all custom roles.\n\nExample:\n\n\x1b[1mtemporal cloud user-group set-custom-roles --group-id my-group-id \\\n  --custom-role role-id-1 --custom-role role-id-2\x1b[0m"
+		s.Command.Long = "Set the account-scoped custom roles assigned to a Temporal Cloud user\ngroup, or with --project-id, the group's custom roles in that project.\nReplaces the current list in that scope. Pass no --custom-role flags to\nremove all custom roles in that scope.\n\nExample:\n\n\x1b[1mtemporal cloud user-group set-custom-roles --group-id my-group-id \\\n  --custom-role role-id-1 --custom-role role-id-2\ntemporal cloud user-group set-custom-roles --group-id my-group-id \\\n  --project-id my-project-id --custom-role project-role-id\x1b[0m"
 	} else {
-		s.Command.Long = "Set the custom roles assigned to a Temporal Cloud user group. Replaces\nthe group's current custom role list. Pass no --custom-role flags to\nremove all custom roles.\n\nExample:\n\n```\ntemporal cloud user-group set-custom-roles --group-id my-group-id \\\n  --custom-role role-id-1 --custom-role role-id-2\n```"
+		s.Command.Long = "Set the account-scoped custom roles assigned to a Temporal Cloud user\ngroup, or with --project-id, the group's custom roles in that project.\nReplaces the current list in that scope. Pass no --custom-role flags to\nremove all custom roles in that scope.\n\nExample:\n\n```\ntemporal cloud user-group set-custom-roles --group-id my-group-id \\\n  --custom-role role-id-1 --custom-role role-id-2\ntemporal cloud user-group set-custom-roles --group-id my-group-id \\\n  --project-id my-project-id --custom-role project-role-id\n```"
 	}
 	s.Command.Args = cobra.NoArgs
+	s.Command.Flags().StringVar(&s.ProjectId, "project-id", "", "Set the custom roles in this project. If omitted, only the account-scoped custom roles are set.")
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.GroupIdOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
@@ -7337,9 +7343,9 @@ func NewCloudUserGroupSetProjectAccessCommand(cctx *CommandContext, parent *Clou
 	s.Command.Use = "set-project-access [flags]"
 	s.Command.Short = "Set project access for a user group"
 	if hasHighlighting {
-		s.Command.Long = "Set project-level access for a Temporal Cloud user group.\n\nProject roles: admin, write, read, list, contribute, member.\n\nExample:\n\n\x1b[1mtemporal cloud user-group set-project-access --group-id my-group-id \\\n  --project-id my-project-id --project-role write\x1b[0m"
+		s.Command.Long = "Set project-level access for a Temporal Cloud user group. Keeps the\ngroup's custom roles in the project; use \x1b[1mtemporal cloud user-group\nset-custom-roles --project-id\x1b[0m to change them.\n\nProject roles: admin, write, read, list, contribute, member.\n\nExample:\n\n\x1b[1mtemporal cloud user-group set-project-access --group-id my-group-id \\\n  --project-id my-project-id --project-role write\x1b[0m"
 	} else {
-		s.Command.Long = "Set project-level access for a Temporal Cloud user group.\n\nProject roles: admin, write, read, list, contribute, member.\n\nExample:\n\n```\ntemporal cloud user-group set-project-access --group-id my-group-id \\\n  --project-id my-project-id --project-role write\n```"
+		s.Command.Long = "Set project-level access for a Temporal Cloud user group. Keeps the\ngroup's custom roles in the project; use `temporal cloud user-group\nset-custom-roles --project-id` to change them.\n\nProject roles: admin, write, read, list, contribute, member.\n\nExample:\n\n```\ntemporal cloud user-group set-project-access --group-id my-group-id \\\n  --project-id my-project-id --project-role write\n```"
 	}
 	s.Command.Args = cobra.NoArgs
 	s.Command.Flags().StringVar(&s.ProjectId, "project-id", "", "The ID of the project. Required.")

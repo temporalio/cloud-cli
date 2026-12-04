@@ -276,6 +276,9 @@ func (c *CloudUserSetProjectAccessCommand) run(cctx *CommandContext, _ []string)
 	if err != nil {
 		return err
 	}
+	// AIDEV-NOTE: SetUserProjectAccess replaces the project's role and custom roles together, so
+	// resend the existing custom roles to keep them.
+	projectAccess.CustomRoles = user.GetSpec().GetAccess().GetProjectAccesses()[c.ProjectId].GetCustomRoles()
 
 	yes, err := cctx.GetPrompter().PromptYes("Set project access")
 	if err != nil {
@@ -546,6 +549,31 @@ func applyCustomRoleChanges(existing, customRoles []string, customRoleProvided b
 	return dedupeStrings(customRoles)
 }
 
+// setProjectCustomRoles replaces the custom roles of projectID's entry in access, adding the entry
+// when access has none, and returns that entry.
+//
+// AIDEV-NOTE: set-custom-roles scopes like `custom-role list`: with --project-id it sets that
+// project's custom roles through Set*ProjectAccess (authorized at the project), and without it
+// only the account-scoped ones. The server rejects a role sent in the wrong scope's list. Unlike
+// account access, project access needs no predefined role: an entry with only custom roles is
+// valid, so a principal with no access to the project gets custom-role-only access.
+func setProjectCustomRoles(
+	access *identityv1.Access,
+	projectID string,
+	customRoles []string,
+) *identityv1.ProjectAccess {
+	if access.ProjectAccesses == nil {
+		access.ProjectAccesses = map[string]*identityv1.ProjectAccess{}
+	}
+	projectAccess := access.ProjectAccesses[projectID]
+	if projectAccess == nil {
+		projectAccess = &identityv1.ProjectAccess{}
+		access.ProjectAccesses[projectID] = projectAccess
+	}
+	projectAccess.CustomRoles = dedupeStrings(customRoles)
+	return projectAccess
+}
+
 // dedupeStrings preserves first-occurrence order so test output is deterministic.
 func dedupeStrings(in []string) []string {
 	if len(in) == 0 {
@@ -605,10 +633,18 @@ func (c *CloudUserSetCustomRolesCommand) run(cctx *CommandContext, _ []string) e
 		return err
 	}
 	newSpec := proto.Clone(user.Spec).(*identityv1.UserSpec)
-	if newSpec.Access == nil || newSpec.Access.AccountAccess == nil {
-		return errors.New("user has no account access; assign an account role with `temporal cloud user set-account-role` first")
+	var projectAccess *identityv1.ProjectAccess
+	if c.ProjectId != "" {
+		if newSpec.Access == nil {
+			newSpec.Access = &identityv1.Access{}
+		}
+		projectAccess = setProjectCustomRoles(newSpec.Access, c.ProjectId, c.CustomRole)
+	} else {
+		if newSpec.Access == nil || newSpec.Access.AccountAccess == nil {
+			return errors.New("user has no account access; assign an account role with `temporal cloud user set-account-role` first")
+		}
+		newSpec.Access.AccountAccess.CustomRoles = dedupeStrings(c.CustomRole)
 	}
-	newSpec.Access.AccountAccess.CustomRoles = dedupeStrings(c.CustomRole)
 
 	yes, err := cctx.GetPrompter().PromptApply(user.Spec, newSpec, false)
 	if err != nil {
@@ -620,6 +656,16 @@ func (c *CloudUserSetCustomRolesCommand) run(cctx *CommandContext, _ []string) e
 	rv := user.ResourceVersion
 	if c.ResourceVersion != "" {
 		rv = c.ResourceVersion
+	}
+	if projectAccess != nil {
+		resp, err := client.SetUserProjectAccess(cctx, &cloudservice.SetUserProjectAccessRequest{
+			ProjectId:        c.ProjectId,
+			UserId:           user.Id,
+			Access:           projectAccess,
+			ResourceVersion:  rv,
+			AsyncOperationId: c.AsyncOperationId,
+		})
+		return cctx.GetPoller(client, c.AsyncOperationOptions).HandleUpdateOperation(cctx, resp, err)
 	}
 	resp, err := client.UpdateUser(cctx, &cloudservice.UpdateUserRequest{
 		UserId:           user.Id,

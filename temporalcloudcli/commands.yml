@@ -3310,15 +3310,18 @@ commands:
   - name: cloud user-group set-custom-roles
     summary: '[Experimental] Set custom role assignments for a user group'
     description: |
-      Set the custom roles assigned to a Temporal Cloud user group. Replaces
-      the group's current custom role list. Pass no --custom-role flags to
-      remove all custom roles.
+      Set the account-scoped custom roles assigned to a Temporal Cloud user
+      group, or with --project-id, the group's custom roles in that project.
+      Replaces the current list in that scope. Pass no --custom-role flags to
+      remove all custom roles in that scope.
 
       Example:
 
       ```
       temporal cloud user-group set-custom-roles --group-id my-group-id \
         --custom-role role-id-1 --custom-role role-id-2
+      temporal cloud user-group set-custom-roles --group-id my-group-id \
+        --project-id my-project-id --custom-role project-role-id
       ```
     has-init: false
     option-sets:
@@ -3327,6 +3330,12 @@ commands:
       - async-operation
       - resource-version
       - custom-role
+    options:
+      - name: project-id
+        type: string
+        description: |
+          Set the custom roles in this project. If omitted, only the
+          account-scoped custom roles are set.
   - name: cloud user-group set-project-access
     summary: Set project access for a user group
     description: |
@@ -3919,7 +3928,9 @@ commands:
   - name: cloud user set-project-access
     summary: Set project access for a user
     description: |
-      Set project-level access for a Temporal Cloud user.
+      Set project-level access for a Temporal Cloud user. Keeps the user's
+      custom roles in the project; use `temporal cloud user set-custom-roles
+      --project-id` to change them.
 
       Project roles: admin, write, read, list, contribute, member.
 
@@ -4005,9 +4016,10 @@ commands:
   - name: cloud user set-custom-roles
     summary: '[Experimental] Set custom role assignments for a user'
     description: |
-      Set the custom roles assigned to a Temporal Cloud user. Replaces the
-      user's current custom role list. Pass no --custom-role flags to remove
-      all custom roles.
+      Set the account-scoped custom roles assigned to a Temporal Cloud user,
+      or with --project-id, the user's custom roles in that project. Replaces
+      the current list in that scope. Pass no --custom-role flags to remove
+      all custom roles in that scope.
 
       Specify the user with either --user-id or --user-email (not both).
 
@@ -4016,6 +4028,8 @@ commands:
       ```
       temporal cloud user set-custom-roles --user-email alice@example.com \
         --custom-role role-id-1 --custom-role role-id-2
+      temporal cloud user set-custom-roles --user-email alice@example.com \
+        --project-id my-project-id --custom-role project-role-id
       ```
     has-init: false
     option-sets:
@@ -4024,6 +4038,12 @@ commands:
       - resource-version
       - user-identification
       - custom-role
+    options:
+      - name: project-id
+        type: string
+        description: |
+          Set the custom roles in this project. If omitted, only the
+          account-scoped custom roles are set.
   - name: cloud user delete
     summary: Delete a Temporal Cloud user
     description: |
@@ -4460,7 +4480,9 @@ commands:
   - name: cloud service-account set-project-access
     summary: Set project access for a service account
     description: |
-      Set project-level access for a Temporal Cloud service account.
+      Set project-level access for a Temporal Cloud service account. Keeps
+      the service account's custom roles in the project; use `temporal cloud
+      service-account set-custom-roles --project-id` to change them.
 
       Project roles: admin, write, read, list, contribute, member.
 
@@ -4524,9 +4546,10 @@ commands:
   - name: cloud service-account set-custom-roles
     summary: '[Experimental] Set custom role assignments for a service account'
     description: |
-      Set the custom roles assigned to a Temporal Cloud service account.
-      Replaces the service account's current custom role list. Pass no
-      --custom-role flags to remove all custom roles.
+      Set the account-scoped custom roles assigned to a Temporal Cloud service
+      account, or with --project-id, the service account's custom roles in
+      that project. Replaces the current list in that scope. Pass no
+      --custom-role flags to remove all custom roles in that scope.
 
       Not valid for namespace-scoped service accounts.
 
@@ -4535,6 +4558,8 @@ commands:
       ```
       temporal cloud service-account set-custom-roles --service-account-id my-sa-id \
         --custom-role role-id-1 --custom-role role-id-2
+      temporal cloud service-account set-custom-roles --service-account-id my-sa-id \
+        --project-id my-project-id --custom-role project-role-id
       ```
     has-init: false
     option-sets:
@@ -4548,6 +4573,11 @@ commands:
         required: true
         description: |
           The ID of the service account.
+      - name: project-id
+        type: string
+        description: |
+          Set the custom roles in this project. If omitted, only the
+          account-scoped custom roles are set.
 
   - name: cloud service-account edit
     summary: Interactively edit a service account
