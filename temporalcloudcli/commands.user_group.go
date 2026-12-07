@@ -464,6 +464,9 @@ func (c *CloudUserGroupSetProjectAccessCommand) run(cctx *CommandContext, _ []st
 	if err != nil {
 		return err
 	}
+	// AIDEV-NOTE: SetUserGroupProjectAccess replaces the project's role and custom roles together,
+	// so resend the existing custom roles to keep them.
+	projectAccess.CustomRoles = res.GetGroup().GetSpec().GetAccess().GetProjectAccesses()[c.ProjectId].GetCustomRoles()
 	yes, err := cctx.GetPrompter().PromptYes("Set project access")
 	if err != nil {
 		return err
@@ -600,10 +603,18 @@ func (c *CloudUserGroupSetCustomRolesCommand) run(cctx *CommandContext, _ []stri
 		return err
 	}
 	newSpec := proto.Clone(res.Group.Spec).(*identityv1.UserGroupSpec)
-	if newSpec.Access == nil || newSpec.Access.AccountAccess == nil {
-		return errors.New("group has no account access; assign an account role with `temporal cloud user-group set-account-role` first")
+	var projectAccess *identityv1.ProjectAccess
+	if c.ProjectId != "" {
+		if newSpec.Access == nil {
+			newSpec.Access = &identityv1.Access{}
+		}
+		projectAccess = setProjectCustomRoles(newSpec.Access, c.ProjectId, c.CustomRole)
+	} else {
+		if newSpec.Access == nil || newSpec.Access.AccountAccess == nil {
+			return errors.New("group has no account access; assign an account role with `temporal cloud user-group set-account-role` first")
+		}
+		newSpec.Access.AccountAccess.CustomRoles = dedupeStrings(c.CustomRole)
 	}
-	newSpec.Access.AccountAccess.CustomRoles = dedupeStrings(c.CustomRole)
 
 	yes, err := cctx.GetPrompter().PromptApply(res.Group.Spec, newSpec, false)
 	if err != nil {
@@ -615,6 +626,16 @@ func (c *CloudUserGroupSetCustomRolesCommand) run(cctx *CommandContext, _ []stri
 	rv := res.Group.ResourceVersion
 	if c.ResourceVersion != "" {
 		rv = c.ResourceVersion
+	}
+	if projectAccess != nil {
+		resp, err := client.SetUserGroupProjectAccess(cctx, &cloudservice.SetUserGroupProjectAccessRequest{
+			ProjectId:        c.ProjectId,
+			GroupId:          c.GroupId,
+			Access:           projectAccess,
+			ResourceVersion:  rv,
+			AsyncOperationId: c.AsyncOperationId,
+		})
+		return cctx.GetPoller(client, c.AsyncOperationOptions).HandleUpdateOperation(cctx, resp, err)
 	}
 	resp, err := client.UpdateUserGroup(cctx, &cloudservice.UpdateUserGroupRequest{
 		GroupId:          c.GroupId,

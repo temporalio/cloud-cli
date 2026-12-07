@@ -316,6 +316,10 @@ func (c *CloudServiceAccountSetProjectAccessCommand) run(cctx *CommandContext, _
 	if err != nil {
 		return err
 	}
+	// AIDEV-NOTE: SetServiceAccountProjectAccess replaces the project's role and custom roles
+	// together, so resend the existing custom roles to keep them.
+	existingAccess := res.GetServiceAccount().GetSpec().GetAccess()
+	projectAccess.CustomRoles = existingAccess.GetProjectAccesses()[c.ProjectId].GetCustomRoles()
 	yes, err := cctx.GetPrompter().PromptYes("Set project access")
 	if err != nil {
 		return err
@@ -523,10 +527,18 @@ func (c *CloudServiceAccountSetCustomRolesCommand) run(cctx *CommandContext, _ [
 		return errors.New("--custom-role is not valid for project-scoped service accounts")
 	}
 	newSpec := proto.Clone(sa.Spec).(*identityv1.ServiceAccountSpec)
-	if newSpec.Access == nil || newSpec.Access.AccountAccess == nil {
-		return errors.New("service account has no account access; assign an account role with `temporal cloud service-account update --account-role` first")
+	var projectAccess *identityv1.ProjectAccess
+	if c.ProjectId != "" {
+		if newSpec.Access == nil {
+			newSpec.Access = &identityv1.Access{}
+		}
+		projectAccess = setProjectCustomRoles(newSpec.Access, c.ProjectId, c.CustomRole)
+	} else {
+		if newSpec.Access == nil || newSpec.Access.AccountAccess == nil {
+			return errors.New("service account has no account access; assign an account role with `temporal cloud service-account update --account-role` first")
+		}
+		newSpec.Access.AccountAccess.CustomRoles = dedupeStrings(c.CustomRole)
 	}
-	newSpec.Access.AccountAccess.CustomRoles = dedupeStrings(c.CustomRole)
 
 	yes, err := cctx.GetPrompter().PromptApply(sa.Spec, newSpec, false)
 	if err != nil {
@@ -538,6 +550,16 @@ func (c *CloudServiceAccountSetCustomRolesCommand) run(cctx *CommandContext, _ [
 	rv := sa.ResourceVersion
 	if c.ResourceVersion != "" {
 		rv = c.ResourceVersion
+	}
+	if projectAccess != nil {
+		resp, err := client.SetServiceAccountProjectAccess(cctx, &cloudservice.SetServiceAccountProjectAccessRequest{
+			ProjectId:        c.ProjectId,
+			ServiceAccountId: c.ServiceAccountId,
+			Access:           projectAccess,
+			ResourceVersion:  rv,
+			AsyncOperationId: c.AsyncOperationId,
+		})
+		return cctx.GetPoller(client, c.AsyncOperationOptions).HandleUpdateOperation(cctx, resp, err)
 	}
 	resp, err := client.UpdateServiceAccount(cctx, &cloudservice.UpdateServiceAccountRequest{
 		ServiceAccountId: c.ServiceAccountId,
