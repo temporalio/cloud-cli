@@ -14,7 +14,6 @@ import (
 	"github.com/temporalio/cloud-cli/internal/onboarding"
 	onboardingservice "github.com/temporalio/cloud-cli/internal/onboardingservice/v1"
 	"github.com/temporalio/cloud-cli/temporalcloudcli/internal/printer"
-	cliprompter "github.com/temporalio/cloud-cli/temporalcloudcli/prompter"
 )
 
 // initCommand hides the command from help while it is in development.
@@ -28,9 +27,11 @@ func (c *CloudSignupCommand) run(cctx *CommandContext, _ []string) error {
 		return fmt.Errorf("failed to generate OAuth client config: %w", err)
 	}
 
-	connection, err := c.chooseLoginMethod(cctx)
-	if err != nil {
-		return err
+	connection := c.LoginMethod.Value
+	if connection == "" && !c.Resume {
+		// Stderr, so JSON on stdout stays parseable and agents still see the hint.
+		fmt.Fprintln(cctx.Options.Stderr,
+			"No --login-method set: choose one in the browser, or pass --login-method google|microsoft|password.")
 	}
 	authParams := append([]oauth2.AuthCodeOption{oauth2.SetAuthURLParam("audience", c.Audience)}, c.connectionAuthParams(connection)...)
 	token, err := c.login(cctx, oauthConfig, authParams)
@@ -117,44 +118,6 @@ func signupRejectionError(err error) error {
 	return err
 }
 
-var loginMethods = []struct {
-	value string
-	label string
-}{
-	{value: "google", label: "Google"},
-	{value: "microsoft", label: "Microsoft"},
-	{value: "password", label: "Email + Password"},
-}
-
-// chooseLoginMethod returns --login-method if set. With --resume it
-// returns "", since Auth0's login page already offers every method. Otherwise,
-// in an interactive terminal, it asks with an arrow-key menu. In any other case
-// (scripts, agents, JSON output) it returns "" and Auth0 shows its own provider
-// picker.
-func (c *CloudSignupCommand) chooseLoginMethod(cctx *CommandContext) (string, error) {
-	if c.LoginMethod.Value != "" {
-		return c.LoginMethod.Value, nil
-	}
-	if c.Resume {
-		return "", nil
-	}
-	if cctx.JSONOutput || !cliprompter.IsTerminal(cctx.Options.Stdin, cctx.Options.Stdout) {
-		// Stderr, so JSON on stdout stays parseable and agents still see the hint.
-		fmt.Fprintln(cctx.Options.Stderr,
-			"No --login-method set: choose one in the browser, or pass --login-method google|microsoft|password.")
-		return "", nil
-	}
-	labels := make([]string, len(loginMethods))
-	for i, conn := range loginMethods {
-		labels[i] = conn.label
-	}
-	i, err := cliprompter.SelectInTerminal(cctx.Options.Stdin, cctx.Options.Stdout, "Sign up with:", labels)
-	if err != nil {
-		return "", err
-	}
-	return loginMethods[i].value, nil
-}
-
 // connectionAuthParams maps a connection value to Auth0 authorize parameters,
 // the same way the /get-cloud sign-up buttons do.
 func (c *CloudSignupCommand) connectionAuthParams(connection string) []oauth2.AuthCodeOption {
@@ -169,16 +132,18 @@ func (c *CloudSignupCommand) connectionAuthParams(connection string) []oauth2.Au
 			name = "microsoft-v2"
 		}
 		return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("connection", name)}
-	case "password":
-		params := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("connection", "Username-Password-Authentication")}
-		if !c.Resume {
-			// Our login page has no sign-up link, so a new user needs the sign-up screen.
-			params = append(params, oauth2.SetAuthURLParam("screen_hint", "signup"))
-		}
-		return params
-	default:
-		return nil
 	}
+
+	var params []oauth2.AuthCodeOption
+	if connection == "password" {
+		params = append(params, oauth2.SetAuthURLParam("connection", "Username-Password-Authentication"))
+	}
+	if !c.Resume {
+		// Our login page has no sign-up link, so a new user needs the sign-up
+		// screen. With no connection it also has the Google and Microsoft buttons.
+		params = append(params, oauth2.SetAuthURLParam("screen_hint", "signup"))
+	}
+	return params
 }
 
 func (c *CloudSignupCommand) dialOnboarding(tokenSource oauth2.TokenSource) (*grpc.ClientConn, error) {
