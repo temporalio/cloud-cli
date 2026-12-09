@@ -47,46 +47,46 @@ func (c *CloudSignupCommand) run(cctx *CommandContext, _ []string) error {
 
 	client := onboardingservice.NewOnboardingServiceClient(conn)
 	req := &onboardingservice.GetOrCreateCLIOnboardingStateRequest{}
-	var resp *onboardingservice.GetOrCreateCLIOnboardingStateResponse
-	if c.NoWait {
-		resp, err = client.GetOrCreateCLIOnboardingState(cctx, req)
-		if err != nil {
-			err = fmt.Errorf("failed to get onboarding state: %w", err)
+	_, err = onboarding.Wait(cctx, client, req, onboarding.DefaultPollConfig, func(step onboardingservice.StepType) {
+		// The first poll after the server starts the signup can come back without a step yet.
+		if !cctx.JSONOutput && step != onboardingservice.StepType_STEP_TYPE_UNSPECIFIED {
+			cctx.Printer.Printlnf("Waiting for your account (step: %s)...", step)
 		}
-	} else {
-		resp, err = onboarding.Wait(cctx, client, req, onboarding.DefaultPollConfig, func(step onboardingservice.StepType) {
-			// The first poll after the server starts the signup can come back without a step yet.
-			if !cctx.JSONOutput && step != onboardingservice.StepType_STEP_TYPE_UNSPECIFIED {
-				cctx.Printer.Printlnf("Waiting for your account (step: %s)...", step)
-			}
-		})
-	}
+	})
+	// Wait returns once the signup is complete. The server reports a finished signup as
+	// user_already_exists; a user who had an account before is refused with ALREADY_ONBOARDED instead.
+	result := signupResult{Status: signupStatusReady}
 	if onboarding.RejectionReason(err) == onboarding.ReasonAlreadyOnboarded {
 		// Not a failure: the user can log in to the account they already have.
-		if cctx.JSONOutput {
-			return cctx.Printer.PrintStructured(
-				&onboardingservice.GetOrCreateCLIOnboardingStateResponse{UserAlreadyExists: true},
-				printer.StructuredOptions{},
-			)
-		}
-		cctx.Printer.Println("You already have a Temporal Cloud account. Run `temporal cloud login` to sign in.")
-		return nil
-	}
-	if err != nil {
+		result.Status = signupStatusExistingAccount
+	} else if err != nil {
 		return signupRejectionError(err)
 	}
 
 	if cctx.JSONOutput {
-		return cctx.Printer.PrintStructured(resp, printer.StructuredOptions{})
+		return cctx.Printer.PrintStructured(result, printer.StructuredOptions{})
 	}
-	// The server reports a finished signup as user_already_exists; a user who had an account before is
-	// refused with ALREADY_ONBOARDED instead.
-	if onboarding.IsComplete(resp) {
-		cctx.Printer.Println("Your Temporal Cloud account is ready. Run `temporal cloud login` to sign in.")
+	if result.Status == signupStatusExistingAccount {
+		cctx.Printer.Println("You already have a Temporal Cloud account. Run `temporal cloud login` to sign in.")
 	} else {
-		cctx.Printer.Printlnf("Onboarding step: %s", resp.GetState().GetCurrentStep())
+		cctx.Printer.Println("Your Temporal Cloud account is ready. Run `temporal cloud login` to sign in.")
 	}
 	return nil
+}
+
+// Values of signupResult.Status.
+const (
+	// signupStatusReady: the signup finished and the account is ready.
+	signupStatusReady = "ready"
+	// signupStatusExistingAccount: the user already had an account before this signup.
+	signupStatusExistingAccount = "existing_account"
+)
+
+// signupResult is the outcome of signup, printed as JSON with -o json. It's
+// the CLI's own shape, not the RPC response, so agents can tell a new account
+// from an existing one.
+type signupResult struct {
+	Status string `json:"status"`
 }
 
 // login runs the browser login. Auth0 denies a new email + password user until

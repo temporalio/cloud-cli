@@ -6319,7 +6319,6 @@ type CloudSignupCommand struct {
 	RedirectUrl        string
 	OnboardingAddress  string
 	OnboardingInsecure bool
-	NoWait             bool
 }
 
 func NewCloudSignupCommand(cctx *CommandContext, parent *CloudCommand) *CloudSignupCommand {
@@ -6349,8 +6348,6 @@ func NewCloudSignupCommand(cctx *CommandContext, parent *CloudCommand) *CloudSig
 	_ = s.Command.Flags().MarkHidden("onboarding-address")
 	s.Command.Flags().BoolVar(&s.OnboardingInsecure, "onboarding-insecure", false, "Connect to the onboarding service without TLS. For local development only.")
 	_ = s.Command.Flags().MarkHidden("onboarding-insecure")
-	s.Command.Flags().BoolVar(&s.NoWait, "no-wait", false, "Return the current onboarding state without waiting. Prototype only.")
-	_ = s.Command.Flags().MarkHidden("no-wait")
 	s.Command.Run = func(c *cobra.Command, args []string) {
 		if err := s.run(cctx, args); err != nil {
 			cctx.Options.Fail(err)

@@ -204,11 +204,6 @@ commands:
         hidden: true
         description: |
           Connect to the onboarding service without TLS. For local development only.
-      - name: no-wait
-        type: bool
-        hidden: true
-        description: |
-          Return the current onboarding state without waiting. Prototype only.
 
   # Namespace commands
   - name: cloud namespace
