@@ -27,14 +27,12 @@ func (c *CloudSignupCommand) run(cctx *CommandContext, _ []string) error {
 		return fmt.Errorf("failed to generate OAuth client config: %w", err)
 	}
 
-	connection := c.LoginMethod.Value
-	if connection == "" && !c.Resume {
+	if c.LoginMethod.Value == "" && !c.Resume {
 		// Stderr, so JSON on stdout stays parseable and agents still see the hint.
 		fmt.Fprintln(cctx.Options.Stderr,
 			"No --login-method set: choose one in the browser, or pass --login-method google|microsoft|password.")
 	}
-	authParams := append([]oauth2.AuthCodeOption{oauth2.SetAuthURLParam("audience", c.Audience)}, c.connectionAuthParams(connection)...)
-	token, err := c.login(cctx, oauthConfig, authParams)
+	token, err := c.login(cctx, oauthConfig, c.authorizeParams())
 	if err != nil {
 		return fmt.Errorf("failed to login: %w", err)
 	}
@@ -50,17 +48,12 @@ func (c *CloudSignupCommand) run(cctx *CommandContext, _ []string) error {
 	_, err = onboarding.Wait(cctx, client, req, onboarding.DefaultPollConfig, func(step onboardingservice.StepType) {
 		// The first poll after the server starts the signup can come back without a step yet.
 		if !cctx.JSONOutput && step != onboardingservice.StepType_STEP_TYPE_UNSPECIFIED {
-			cctx.Printer.Printlnf("Waiting for your account (step: %s)...", step)
+			cctx.Printer.Printlnf("%s...", stepDescription(step))
 		}
 	})
-	// Wait returns once the signup is complete. The server reports a finished signup as
-	// user_already_exists; a user who had an account before is refused with ALREADY_ONBOARDED instead.
-	result := signupResult{Status: signupStatusReady}
-	if onboarding.RejectionReason(err) == onboarding.ReasonAlreadyOnboarded {
-		// Not a failure: the user can log in to the account they already have.
-		result.Status = signupStatusExistingAccount
-	} else if err != nil {
-		return signupRejectionError(err)
+	result, err := signupResultFor(err)
+	if err != nil {
+		return err
 	}
 
 	if cctx.JSONOutput {
@@ -72,6 +65,24 @@ func (c *CloudSignupCommand) run(cctx *CommandContext, _ []string) error {
 		cctx.Printer.Println("Your Temporal Cloud account is ready. Run `temporal cloud login` to sign in.")
 	}
 	return nil
+}
+
+// stepDescriptions describe the onboarding steps a signup waits on.
+var stepDescriptions = map[onboardingservice.StepType]string{
+	onboardingservice.StepType_STEP_TYPE_CUSTOMER_DETAILS_COLLECTION:     "Saving your details",
+	onboardingservice.StepType_STEP_TYPE_WAIT_FOR_THROTTLE:               "Getting ready to create your account",
+	onboardingservice.StepType_STEP_TYPE_WAIT_FOR_PAYMENT_PROVIDER_SETUP: "Setting up billing",
+	onboardingservice.StepType_STEP_TYPE_PAYMENT_COLLECTION:              "Setting up billing",
+	onboardingservice.StepType_STEP_TYPE_WAIT_FOR_ACCOUNT_CREATION:       "Creating your account",
+}
+
+// stepDescription returns a description of step, or a generic one for a step
+// this CLI doesn't know.
+func stepDescription(step onboardingservice.StepType) string {
+	if desc, ok := stepDescriptions[step]; ok {
+		return desc
+	}
+	return fmt.Sprintf("Waiting for your account (step: %s)", step)
 }
 
 // Values of signupResult.Status.
@@ -96,9 +107,39 @@ func (c *CloudSignupCommand) login(cctx *CommandContext, config *oauth2.Config, 
 	token, err := Login(cctx, config, !c.Parent.DisablePopUp, authParams...)
 	var authErr *AuthorizationError
 	if errors.As(err, &authErr) && authErr.IsEmailNotVerified() {
-		return nil, errors.New("verify your email using the link we sent you, then run `temporal cloud signup --login-method password --resume`")
+		rerun := "temporal cloud signup --login-method password --resume"
+		if c.Email != "" {
+			rerun += " --email " + c.Email
+		}
+		return nil, fmt.Errorf("verify your email using the link we sent you, then run `%s`", rerun)
 	}
 	return token, err
+}
+
+// authorizeParams returns the Auth0 authorize parameters for the signup login.
+func (c *CloudSignupCommand) authorizeParams() []oauth2.AuthCodeOption {
+	params := append([]oauth2.AuthCodeOption{oauth2.SetAuthURLParam("audience", c.Audience)},
+		c.connectionAuthParams(c.LoginMethod.Value)...)
+	if c.Email != "" {
+		params = append(params, oauth2.SetAuthURLParam("login_hint", c.Email))
+	}
+	return params
+}
+
+// signupResultFor returns the signup result for the error onboarding.Wait
+// returned, or the error to show the user. Wait returns once the signup is
+// complete: the server reports a finished signup as user_already_exists, and
+// refuses a user who had an account before with ALREADY_ONBOARDED.
+func signupResultFor(waitErr error) (signupResult, error) {
+	switch {
+	case onboarding.RejectionReason(waitErr) == onboarding.ReasonAlreadyOnboarded:
+		// Not a failure: the user can log in to the account they already have.
+		return signupResult{Status: signupStatusExistingAccount}, nil
+	case waitErr != nil:
+		return signupResult{}, signupRejectionError(waitErr)
+	default:
+		return signupResult{Status: signupStatusReady}, nil
+	}
 }
 
 // signupRejectionMessages are what the user should do when the onboarding

@@ -138,18 +138,23 @@ commands:
         default: login.tmprl.cloud
 
   - name: cloud signup
-    summary: Sign up for Temporal Cloud (prototype)
+    summary: Sign up for Temporal Cloud
     description: |
       Sign up for Temporal Cloud from the terminal.
 
-      This command opens your default browser to authenticate, then starts or
-      resumes your Temporal Cloud onboarding. The sign-up credential is kept in
-      memory only and is not written to your profile.
+      This command opens your browser to sign up, then waits until your account
+      is ready. When it finishes, run `temporal cloud login` to sign in.
 
-      Example:
+      With `--login-method password`, you verify your email before your account
+      is created: the first run stops and asks you to, then you run it again
+      with `--resume`. You will also be asked to set up multi-factor
+      authentication.
+
+      Examples:
 
       ```
-      temporal cloud signup
+      temporal cloud signup --login-method google --email you@example.com
+      temporal cloud signup --login-method password --resume --email you@example.com
       ```
     has-init: true
     docs:
@@ -176,7 +181,11 @@ commands:
         type: string-enum
         enum-values: [google, microsoft, password]
         description: |
-          Login method to use, instead of choosing one interactively.
+          Login method to use. Without it, choose one in the browser.
+      - name: email
+        type: string
+        description: |
+          Email address to prefill in the browser.
       - name: resume
         type: bool
         description: |
