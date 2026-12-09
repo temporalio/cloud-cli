@@ -16,11 +16,6 @@ import (
 	"github.com/temporalio/cloud-cli/temporalcloudcli/internal/printer"
 )
 
-// initCommand hides the command from help while it is in development.
-func (c *CloudSignupCommand) initCommand(*CommandContext) {
-	c.Command.Hidden = true
-}
-
 func (c *CloudSignupCommand) run(cctx *CommandContext, _ []string) error {
 	oauthConfig, err := newOAuthClientConfig(c.Domain, c.ClientId, c.RedirectUrl)
 	if err != nil {

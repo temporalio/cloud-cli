@@ -42,7 +42,9 @@ var DefaultPollConfig = PollConfig{
 	MaxConsecutiveFailures: 15,
 }
 
-func IsComplete(resp *onboardingservice.GetOrCreateCLIOnboardingStateResponse) bool {
+// isComplete reports whether the signup has finished. The server reports a
+// finished signup as user_already_exists.
+func isComplete(resp *onboardingservice.GetOrCreateCLIOnboardingStateResponse) bool {
 	return resp.GetUserAlreadyExists() ||
 		resp.GetState().GetCurrentStep() == onboardingservice.StepType_STEP_TYPE_END_OF_FUNNEL
 }
@@ -66,7 +68,7 @@ func Wait(
 			return nil, waitError(ctx, lastStep)
 		case err == nil:
 			failures = 0
-			if IsComplete(resp) {
+			if isComplete(resp) {
 				return resp, nil
 			}
 			if step := resp.GetState().GetCurrentStep(); step != lastStep {

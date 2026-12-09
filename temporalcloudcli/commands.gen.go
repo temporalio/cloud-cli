@@ -6355,7 +6355,6 @@ func NewCloudSignupCommand(cctx *CommandContext, parent *CloudCommand) *CloudSig
 			cctx.Options.Fail(err)
 		}
 	}
-	s.initCommand(cctx)
 	return &s
 }
 

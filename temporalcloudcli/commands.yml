@@ -156,7 +156,6 @@ commands:
       temporal cloud signup --login-method google --email you@example.com
       temporal cloud signup --login-method password --resume --email you@example.com
       ```
-    has-init: true
     docs:
       keywords:
         - signup
