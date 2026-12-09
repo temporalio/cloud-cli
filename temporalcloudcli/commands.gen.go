@@ -309,6 +309,7 @@ func NewCloudCommand(cctx *CommandContext) *CloudCommand {
 	s.Command.AddCommand(&NewCloudProjectCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudRegionCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudServiceAccountCommand(cctx, &s).Command)
+	s.Command.AddCommand(&NewCloudSignupCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudUserCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudUserGroupCommand(cctx, &s).Command)
 	s.Command.AddCommand(&NewCloudWhoamiCommand(cctx, &s).Command)
@@ -6299,6 +6300,56 @@ func NewCloudServiceAccountUpdateCommand(cctx *CommandContext, parent *CloudServ
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.ResourceVersionOptions.BuildFlags(s.Command.Flags())
 	s.CustomRoleOptions.BuildFlags(s.Command.Flags())
+	s.Command.Run = func(c *cobra.Command, args []string) {
+		if err := s.run(cctx, args); err != nil {
+			cctx.Options.Fail(err)
+		}
+	}
+	return &s
+}
+
+type CloudSignupCommand struct {
+	Parent             *CloudCommand
+	Command            cobra.Command
+	Domain             string
+	Audience           string
+	LoginMethod        cliext.FlagStringEnum
+	Email              string
+	Resume             bool
+	ClientId           string
+	RedirectUrl        string
+	OnboardingAddress  string
+	OnboardingInsecure bool
+}
+
+func NewCloudSignupCommand(cctx *CommandContext, parent *CloudCommand) *CloudSignupCommand {
+	var s CloudSignupCommand
+	s.Parent = parent
+	s.Command.DisableFlagsInUseLine = true
+	s.Command.Use = "signup [flags]"
+	s.Command.Short = "Sign up for Temporal Cloud"
+	if hasHighlighting {
+		s.Command.Long = "Sign up for Temporal Cloud from the terminal.\n\nThis command opens your browser to sign up, then waits until your account\nis ready. When it finishes, run \x1b[1mtemporal cloud login\x1b[0m to sign in.\n\nWith \x1b[1m--login-method password\x1b[0m, you verify your email before your account\nis created: the first run stops and asks you to, then you run it again\nwith \x1b[1m--resume\x1b[0m. You will also be asked to set up multi-factor\nauthentication.\n\nExamples:\n\n\x1b[1mtemporal cloud signup --login-method google --email you@example.com\ntemporal cloud signup --login-method password --resume --email you@example.com\x1b[0m"
+	} else {
+		s.Command.Long = "Sign up for Temporal Cloud from the terminal.\n\nThis command opens your browser to sign up, then waits until your account\nis ready. When it finishes, run `temporal cloud login` to sign in.\n\nWith `--login-method password`, you verify your email before your account\nis created: the first run stops and asks you to, then you run it again\nwith `--resume`. You will also be asked to set up multi-factor\nauthentication.\n\nExamples:\n\n```\ntemporal cloud signup --login-method google --email you@example.com\ntemporal cloud signup --login-method password --resume --email you@example.com\n```"
+	}
+	s.Command.Args = cobra.NoArgs
+	s.Command.Flags().StringVar(&s.Domain, "domain", "login.tmprl.cloud", "Authentication domain for the OAuth provider.")
+	_ = s.Command.Flags().MarkHidden("domain")
+	s.Command.Flags().StringVar(&s.Audience, "audience", "https://onboarding.tmprl.cloud", "OAuth audience parameter for the sign-up token.")
+	_ = s.Command.Flags().MarkHidden("audience")
+	s.LoginMethod = cliext.NewFlagStringEnum([]string{"google", "microsoft", "password"}, "")
+	s.Command.Flags().Var(&s.LoginMethod, "login-method", "Login method to use. Without it, choose one in the browser. Accepted values: google, microsoft, password.")
+	s.Command.Flags().StringVar(&s.Email, "email", "", "Email address to prefill in the browser.")
+	s.Command.Flags().BoolVar(&s.Resume, "resume", false, "Continue a sign-up you already started, for example after verifying your email.")
+	s.Command.Flags().StringVar(&s.ClientId, "client-id", "Cd2erICRRO9hzuGeoQyqO9iPfiCgCvMZ", "OAuth client identifier for authentication.")
+	_ = s.Command.Flags().MarkHidden("client-id")
+	s.Command.Flags().StringVar(&s.RedirectUrl, "redirect-url", "http://127.0.0.1:56628/callback", "Redirect URL for OAuth authentication flow.")
+	_ = s.Command.Flags().MarkHidden("redirect-url")
+	s.Command.Flags().StringVar(&s.OnboardingAddress, "onboarding-address", "onboarding.tmprl.cloud:443", "host:port of the Temporal Cloud onboarding service.")
+	_ = s.Command.Flags().MarkHidden("onboarding-address")
+	s.Command.Flags().BoolVar(&s.OnboardingInsecure, "onboarding-insecure", false, "Connect to the onboarding service without TLS. For local development only.")
+	_ = s.Command.Flags().MarkHidden("onboarding-insecure")
 	s.Command.Run = func(c *cobra.Command, args []string) {
 		if err := s.run(cctx, args); err != nil {
 			cctx.Options.Fail(err)
