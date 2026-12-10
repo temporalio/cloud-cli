@@ -6329,9 +6329,9 @@ func NewCloudSignupCommand(cctx *CommandContext, parent *CloudCommand) *CloudSig
 	s.Command.Use = "signup [flags]"
 	s.Command.Short = "Sign up for Temporal Cloud"
 	if hasHighlighting {
-		s.Command.Long = "Sign up for Temporal Cloud from the terminal.\n\nThis command opens your browser to sign up, then waits until your account\nis ready. When it finishes, run \x1b[1mtemporal cloud login\x1b[0m to sign in.\n\nWith \x1b[1m--login-method password\x1b[0m, you verify your email before your account\nis created: the first run stops and asks you to, then you run it again\nwith \x1b[1m--resume\x1b[0m. You will also be asked to set up multi-factor\nauthentication.\n\nExamples:\n\n\x1b[1mtemporal cloud signup --login-method google --email you@example.com\ntemporal cloud signup --login-method password --resume --email you@example.com\x1b[0m"
+		s.Command.Long = "Sign up for Temporal Cloud from the terminal.\n\nThis command opens your browser to complete sign-up and waits until your\naccount is ready. Once sign-up is complete, run \x1b[1mtemporal cloud login\x1b[0m to\nsign in.\n\nIf you sign up with an email and password, you'll need to verify your\nemail address before your account can be created. Once verified, rerun\nthis command with \x1b[1m--resume\x1b[0m to continue. You'll also be prompted to set\nup multi-factor authentication.\n\nExamples:\n\n\x1b[1mtemporal cloud signup --login-method google --email you@example.com\ntemporal cloud signup --login-method password --email you@example.com --resume\x1b[0m"
 	} else {
-		s.Command.Long = "Sign up for Temporal Cloud from the terminal.\n\nThis command opens your browser to sign up, then waits until your account\nis ready. When it finishes, run `temporal cloud login` to sign in.\n\nWith `--login-method password`, you verify your email before your account\nis created: the first run stops and asks you to, then you run it again\nwith `--resume`. You will also be asked to set up multi-factor\nauthentication.\n\nExamples:\n\n```\ntemporal cloud signup --login-method google --email you@example.com\ntemporal cloud signup --login-method password --resume --email you@example.com\n```"
+		s.Command.Long = "Sign up for Temporal Cloud from the terminal.\n\nThis command opens your browser to complete sign-up and waits until your\naccount is ready. Once sign-up is complete, run `temporal cloud login` to\nsign in.\n\nIf you sign up with an email and password, you'll need to verify your\nemail address before your account can be created. Once verified, rerun\nthis command with `--resume` to continue. You'll also be prompted to set\nup multi-factor authentication.\n\nExamples:\n\n```\ntemporal cloud signup --login-method google --email you@example.com\ntemporal cloud signup --login-method password --email you@example.com --resume\n```"
 	}
 	s.Command.Args = cobra.NoArgs
 	s.Command.Flags().StringVar(&s.Domain, "domain", "login.tmprl.cloud", "Authentication domain for the OAuth provider.")
@@ -6339,9 +6339,9 @@ func NewCloudSignupCommand(cctx *CommandContext, parent *CloudCommand) *CloudSig
 	s.Command.Flags().StringVar(&s.Audience, "audience", "https://onboarding.tmprl.cloud", "OAuth audience parameter for the sign-up token.")
 	_ = s.Command.Flags().MarkHidden("audience")
 	s.LoginMethod = cliext.NewFlagStringEnum([]string{"google", "microsoft", "password"}, "")
-	s.Command.Flags().Var(&s.LoginMethod, "login-method", "Login method to use. Without it, choose one in the browser. Accepted values: google, microsoft, password.")
+	s.Command.Flags().Var(&s.LoginMethod, "login-method", "Login method for your account. If not provided, choose one in the browser. Accepted values: google, microsoft, password.")
 	s.Command.Flags().StringVar(&s.Email, "email", "", "Email address to prefill in the browser.")
-	s.Command.Flags().BoolVar(&s.Resume, "resume", false, "Continue a sign-up you already started, for example after verifying your email.")
+	s.Command.Flags().BoolVar(&s.Resume, "resume", false, "Resume an incomplete sign-up, e.g. after verifying your email.")
 	s.Command.Flags().StringVar(&s.ClientId, "client-id", "Cd2erICRRO9hzuGeoQyqO9iPfiCgCvMZ", "OAuth client identifier for authentication.")
 	_ = s.Command.Flags().MarkHidden("client-id")
 	s.Command.Flags().StringVar(&s.RedirectUrl, "redirect-url", "http://127.0.0.1:56628/callback", "Redirect URL for OAuth authentication flow.")

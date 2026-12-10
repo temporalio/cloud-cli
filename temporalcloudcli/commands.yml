@@ -142,19 +142,20 @@ commands:
     description: |
       Sign up for Temporal Cloud from the terminal.
 
-      This command opens your browser to sign up, then waits until your account
-      is ready. When it finishes, run `temporal cloud login` to sign in.
+      This command opens your browser to complete sign-up and waits until your
+      account is ready. Once sign-up is complete, run `temporal cloud login` to
+      sign in.
 
-      With `--login-method password`, you verify your email before your account
-      is created: the first run stops and asks you to, then you run it again
-      with `--resume`. You will also be asked to set up multi-factor
-      authentication.
+      If you sign up with an email and password, you'll need to verify your
+      email address before your account can be created. Once verified, rerun
+      this command with `--resume` to continue. You'll also be prompted to set
+      up multi-factor authentication.
 
       Examples:
 
       ```
       temporal cloud signup --login-method google --email you@example.com
-      temporal cloud signup --login-method password --resume --email you@example.com
+      temporal cloud signup --login-method password --email you@example.com --resume
       ```
     docs:
       keywords:
@@ -180,7 +181,7 @@ commands:
         type: string-enum
         enum-values: [google, microsoft, password]
         description: |
-          Login method to use. Without it, choose one in the browser.
+          Login method for your account. If not provided, choose one in the browser.
       - name: email
         type: string
         description: |
@@ -188,7 +189,7 @@ commands:
       - name: resume
         type: bool
         description: |
-          Continue a sign-up you already started, for example after verifying your email.
+          Resume an incomplete sign-up, e.g. after verifying your email.
       - name: client-id
         type: string
         hidden: true

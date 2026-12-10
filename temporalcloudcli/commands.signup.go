@@ -102,10 +102,11 @@ func (c *CloudSignupCommand) login(cctx *CommandContext, config *oauth2.Config, 
 	token, err := Login(cctx, config, !c.Parent.DisablePopUp, authParams...)
 	var authErr *AuthorizationError
 	if errors.As(err, &authErr) && authErr.IsEmailNotVerified() {
-		rerun := "temporal cloud signup --login-method password --resume"
+		rerun := "temporal cloud signup --login-method password"
 		if c.Email != "" {
 			rerun += " --email " + c.Email
 		}
+		rerun += " --resume"
 		return nil, fmt.Errorf("verify your email using the link we sent you, then run `%s`", rerun)
 	}
 	return token, err
