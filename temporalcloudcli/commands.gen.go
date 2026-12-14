@@ -968,7 +968,7 @@ func NewCloudApikeyCreateForMeCommand(cctx *CommandContext, parent *CloudApikeyC
 	s.Command.Flags().StringVar(&s.Description, "description", "", "An optional description for the API key.")
 	s.Command.Flags().Var(&s.ExpiryTime, "expiry-time", "Expiry time for the API key in RFC3339 format (e.g. 2025-12-31T00:00:00Z). Mutually exclusive with --expiry-duration.")
 	s.ExpiryDuration = 0
-	s.Command.Flags().Var(&s.ExpiryDuration, "expiry-duration", "Expiry duration relative to now (e.g. 30d, 24h, 90m). Supports days (d), hours (h), minutes (m), and seconds (s). Mutually exclusive with --expiry-time.")
+	s.Command.Flags().Var(&s.ExpiryDuration, "expiry-duration", "Expiry duration relative to now (e.g. 30d, 90d). Must be between 24 hours and 2 years. Supports days (d), hours (h), minutes (m), and seconds (s). Mutually exclusive with --expiry-time.")
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {
@@ -1010,7 +1010,7 @@ func NewCloudApikeyCreateForServiceAccountCommand(cctx *CommandContext, parent *
 	s.Command.Flags().StringVar(&s.Description, "description", "", "An optional description for the API key.")
 	s.Command.Flags().Var(&s.ExpiryTime, "expiry-time", "Expiry time for the API key in RFC3339 format (e.g. 2025-12-31T00:00:00Z). Mutually exclusive with --expiry-duration.")
 	s.ExpiryDuration = 0
-	s.Command.Flags().Var(&s.ExpiryDuration, "expiry-duration", "Expiry duration relative to now (e.g. 30d, 24h, 90m). Supports days (d), hours (h), minutes (m), and seconds (s). Mutually exclusive with --expiry-time.")
+	s.Command.Flags().Var(&s.ExpiryDuration, "expiry-duration", "Expiry duration relative to now (e.g. 30d, 90d). Must be between 24 hours and 2 years. Supports days (d), hours (h), minutes (m), and seconds (s). Mutually exclusive with --expiry-time.")
 	s.ClientOptions.BuildFlags(s.Command.Flags())
 	s.AsyncOperationOptions.BuildFlags(s.Command.Flags())
 	s.Command.Run = func(c *cobra.Command, args []string) {

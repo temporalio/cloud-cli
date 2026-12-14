@@ -5219,7 +5219,8 @@ commands:
       - name: expiry-duration
         type: duration
         description: |
-          Expiry duration relative to now (e.g. 30d, 24h, 90m).
+          Expiry duration relative to now (e.g. 30d, 90d).
+          Must be between 24 hours and 2 years.
           Supports days (d), hours (h), minutes (m), and seconds (s).
           Mutually exclusive with --expiry-time.
 
@@ -5256,7 +5257,8 @@ commands:
       - name: expiry-duration
         type: duration
         description: |
-          Expiry duration relative to now (e.g. 30d, 24h, 90m).
+          Expiry duration relative to now (e.g. 30d, 90d).
+          Must be between 24 hours and 2 years.
           Supports days (d), hours (h), minutes (m), and seconds (s).
           Mutually exclusive with --expiry-time.
 
